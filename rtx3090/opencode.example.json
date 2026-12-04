@@ -1,0 +1,24 @@
+{
+  "providers": {
+    "local-qwen": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "Local Qwen (RTX 3090)",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8081/v1",
+        "apiKey": "local",
+        "timeout": 600000,
+        "headerTimeout": 600000,
+        "chunkTimeout": 600000
+      },
+      "models": {
+        "qwen4-35b-a3b": {
+          "name": "Qwen4-35B-A3B (RTX 3090 256K)",
+          "limit": {
+            "context": 245760,
+            "output": 65536
+          }
+        }
+      }
+    }
+  }
+}
