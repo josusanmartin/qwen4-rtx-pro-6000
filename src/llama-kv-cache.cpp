@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -162,6 +163,25 @@ llama_kv_cache::llama_kv_cache(
 
     const bool is_mla = hparams.is_mla();
 
+    const bool use_mapped_host_kv = [&]() {
+        const char * env = std::getenv("LLAMA_KV_HOST_PINNED");
+        if (!env || env[0] == '\0' || std::strcmp(env, "0") == 0) {
+            return false;
+        }
+        if (!offload || is_mla || is_indexer || v_trans || n_swa > 0) {
+            return false;
+        }
+        if (name_tag && std::strstr(name_tag, "idx_") != nullptr) {
+            return false;
+        }
+        if (type_k != type_v || (type_k != GGML_TYPE_Q4_0 && type_k != GGML_TYPE_Q8_0)) {
+            return false;
+        }
+        const bool force = std::strcmp(env, "force") == 0;
+        return force || hparams.indexer_kpool > 0;
+    }();
+    bool logged_mapped_host_kv = false;
+
     for (uint32_t il = 0; il < n_layer; il++) {
         if (!hparams.has_kv(il)) {
             LLAMA_LOG_DEBUG("%s: layer %3d: does not have KV cache\n", __func__, il);
@@ -217,7 +237,23 @@ llama_kv_cache::llama_kv_cache(
             auto * dev = model.dev_layer(il);
             buft = ggml_backend_dev_buffer_type(dev);
 
-            dev_name = ggml_backend_dev_name(dev);
+            if (use_mapped_host_kv && hparams.n_embd_head_k(il) == 256 && hparams.n_embd_head_v(il) == 256) {
+                auto * reg = ggml_backend_dev_backend_reg(dev);
+                using mapped_host_buft_fn = ggml_backend_buffer_type_t (*)(ggml_backend_dev_t);
+                auto * fn = reg ? (mapped_host_buft_fn) ggml_backend_reg_get_proc_address(reg, "ggml_backend_dev_cuda_mapped_host_buffer_type") : nullptr;
+                if (fn) {
+                    if (auto * mapped_buft = fn(dev)) {
+                        buft = mapped_buft;
+                        if (!logged_mapped_host_kv) {
+                            LLAMA_LOG_INFO("%s: LLAMA_KV_HOST_PINNED enabled: placing main KV cache in %s (keeping indexer in VRAM)\n",
+                                    __func__, ggml_backend_buft_name(buft));
+                            logged_mapped_host_kv = true;
+                        }
+                    }
+                }
+            }
+
+            dev_name = ggml_backend_buft_name(buft);
         }
 
         LLAMA_LOG_DEBUG("%s: layer %3d: dev = %s\n", __func__, il, dev_name);

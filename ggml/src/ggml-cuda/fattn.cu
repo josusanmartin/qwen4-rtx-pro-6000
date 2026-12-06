@@ -968,6 +968,10 @@ size_t ggml_cuda_flash_attn_ext_get_alloc_size(int device, const ggml_tensor * d
     GGML_ASSERT(K != nullptr);
     GGML_ASSERT(V != nullptr);
 
+    if (ggml_cuda_tensor_is_mapped_host(K) || ggml_cuda_tensor_is_mapped_host(V)) {
+        return ggml_nbytes(dst);
+    }
+
     const best_fattn_kernel kernel = ggml_cuda_get_best_fattn_kernel(device, dst);
 
     bool need_f16_K = false;
@@ -1002,6 +1006,7 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
         return;
     }
     GGML_ASSERT(!direct_qsa_mask);
+    GGML_ASSERT(!ggml_cuda_tensor_is_mapped_host(dst->src[1]) && !ggml_cuda_tensor_is_mapped_host(dst->src[2]));
     switch (ggml_cuda_get_best_fattn_kernel(ggml_cuda_get_device(), dst)) {
         case BEST_FATTN_KERNEL_NONE:
             GGML_ABORT("fatal error");

@@ -429,3 +429,240 @@ void ggml_cuda_op_dsv4_hc_post(ggml_backend_cuda_context & ctx, ggml_tensor * ds
             nbd0 / sizeof(float), nbd1 / sizeof(float), nbd2 / sizeof(float),
             gate_in, gate_out);
 }
+
+template <int block_size, bool gated, bool q_d4, bool q_ds4>
+static __global__ void dsv4_hc_post_rms_norm_mul_f32(
+        const float * __restrict__ x,
+        const float * __restrict__ residual,
+        const float * __restrict__ post,
+        const float * __restrict__ w,
+        float * __restrict__ dst_post,
+        float * __restrict__ dst_mul,
+        const int n_embd,
+        const int hc,
+        const int w_nrows,
+        const int64_t sx1,
+        const int64_t sr1,
+        const int64_t sr2,
+        const int64_t sp0,
+        const int64_t sp1,
+        const int64_t sd1,
+        const int64_t sd2,
+        const float gate_in,
+        const float gate_out,
+        const float eps,
+        int4 * __restrict__ q_out_d4,
+        int4 * __restrict__ q_out_ds4,
+        const int ncg) {
+    ggml_cuda_pdl_sync();
+    const int row = blockIdx.x;
+    const int tid = threadIdx.x;
+    const int ih  = row % hc;
+    const int it  = row / hc;
+
+    float p = post[ih * sp0 + it * sp1];
+    if constexpr (gated) {
+        p = gate_out * (1.0f / (1.0f + expf(-(gate_in * p))));
+    }
+
+    const float4 * x4   = (const float4 *) (x        + it * sx1);
+    const float4 * r4   = (const float4 *) (residual + ih * sr1 + it * sr2);
+    const float4 * w4   = (const float4 *) (w        + (int64_t)(ih % w_nrows) * n_embd);
+    float4       * dp4  = (float4       *) (dst_post + ih * sd1 + it * sd2);
+    float4       * dm4  = (float4       *) (dst_mul  + (int64_t) row * n_embd);
+    const int n4 = n_embd / 4;
+
+    __shared__ float s_sum[block_size / WARP_SIZE];
+    __shared__ float s_scale;
+
+    if (n4 == block_size) {
+        // Fast register-resident path (e.g. n_embd=2048, block_size=512): read inputs once, no re-read of combined.
+        const float4 bx = x4[tid];
+        const float4 rv = r4[tid];
+        const float4 wv = w4[tid];
+        const float4 cv = make_float4(bx.x * p + rv.x, bx.y * p + rv.y, bx.z * p + rv.z, bx.w * p + rv.w);
+        dp4[tid] = cv;
+
+        float sum = cv.x*cv.x + cv.y*cv.y + cv.z*cv.z + cv.w*cv.w;
+        sum = warp_reduce_sum(sum);
+        if (tid % WARP_SIZE == 0) {
+            s_sum[tid / WARP_SIZE] = sum;
+        }
+        __syncthreads();
+        if (tid < WARP_SIZE) {
+            constexpr int nwarps = block_size / WARP_SIZE;
+            float v = tid < nwarps ? s_sum[tid] : 0.0f;
+            v = warp_reduce_sum<nwarps>(v);
+            if (tid == 0) {
+                s_scale = rsqrtf(v / (float) n_embd + eps);
+            }
+        }
+        __syncthreads();
+        const float scale = s_scale;
+
+        const float4 r = make_float4(cv.x*scale*wv.x, cv.y*scale*wv.y, cv.z*scale*wv.z, cv.w*scale*wv.w);
+        dm4[tid] = r;
+        if constexpr (q_d4 || q_ds4) {
+            const int flat_col = ih * n_embd + 4 * tid;
+            const int offs = ((flat_col / QK_K) * ncg + it / MMQ_FEW_NCOLS) * MMQ_FEW_Q8_1_INT4;
+            if constexpr (q_d4) {
+                quantize_mmq_few_store<MMQ_Q8_1_DS_LAYOUT_D4>(r, q_out_d4 + offs, flat_col % QK_K, it % MMQ_FEW_NCOLS);
+            }
+            if constexpr (q_ds4) {
+                quantize_mmq_few_store<MMQ_Q8_1_DS_LAYOUT_DS4>(r, q_out_ds4 + offs, flat_col % QK_K, it % MMQ_FEW_NCOLS);
+            }
+        }
+        return;
+    }
+
+    float sum = 0.0f;
+    for (int col4 = tid; col4 < n4; col4 += block_size) {
+        const float4 bx = x4[col4];
+        const float4 rv = r4[col4];
+        const float4 cv = make_float4(bx.x * p + rv.x, bx.y * p + rv.y, bx.z * p + rv.z, bx.w * p + rv.w);
+        dp4[col4] = cv;
+        sum += cv.x*cv.x + cv.y*cv.y + cv.z*cv.z + cv.w*cv.w;
+    }
+    sum = warp_reduce_sum(sum);
+    if (tid % WARP_SIZE == 0) {
+        s_sum[tid / WARP_SIZE] = sum;
+    }
+    __syncthreads();
+    if (tid < WARP_SIZE) {
+        constexpr int nwarps = block_size / WARP_SIZE;
+        float v = tid < nwarps ? s_sum[tid] : 0.0f;
+        v = warp_reduce_sum<nwarps>(v);
+        if (tid == 0) {
+            s_scale = rsqrtf(v / (float) n_embd + eps);
+        }
+    }
+    __syncthreads();
+    const float scale = s_scale;
+
+    for (int col4 = tid; col4 < n4; col4 += block_size) {
+        const float4 cv = dp4[col4];
+        const float4 wv = w4[col4];
+        const float4 r  = make_float4(cv.x*scale*wv.x, cv.y*scale*wv.y, cv.z*scale*wv.z, cv.w*scale*wv.w);
+        dm4[col4] = r;
+        if constexpr (q_d4 || q_ds4) {
+            const int flat_col = ih * n_embd + 4 * col4;
+            const int offs = ((flat_col / QK_K) * ncg + it / MMQ_FEW_NCOLS) * MMQ_FEW_Q8_1_INT4;
+            if constexpr (q_d4) {
+                quantize_mmq_few_store<MMQ_Q8_1_DS_LAYOUT_D4>(r, q_out_d4 + offs, flat_col % QK_K, it % MMQ_FEW_NCOLS);
+            }
+            if constexpr (q_ds4) {
+                quantize_mmq_few_store<MMQ_Q8_1_DS_LAYOUT_DS4>(r, q_out_ds4 + offs, flat_col % QK_K, it % MMQ_FEW_NCOLS);
+            }
+        }
+    }
+}
+
+bool ggml_cuda_op_dsv4_hc_post_rms_norm_mul_fused(ggml_backend_cuda_context & ctx,
+        ggml_tensor * post_dst, const ggml_tensor * gate_scale_in, const ggml_tensor * gate_scale_out,
+        ggml_tensor * rms_norm, ggml_tensor * mul_tensor,
+        const bool want_d4, const bool want_ds4, const int64_t prequant_ne0) {
+    const ggml_tensor * x        = post_dst->src[0];
+    const ggml_tensor * residual = post_dst->src[1];
+    const ggml_tensor * comb     = post_dst->src[3];
+    if (comb != nullptr) {
+        return false;
+    }
+
+    const bool          gated = gate_scale_out != nullptr;
+    const ggml_tensor * post  = gate_scale_in  ? gate_scale_in->src[0]
+                              : (gate_scale_out ? gate_scale_out->src[0]->src[0] : post_dst->src[2]);
+    const ggml_tensor * w     = mul_tensor->src[0] == rms_norm ? mul_tensor->src[1] : mul_tensor->src[0];
+
+    if (x->type != GGML_TYPE_F32 || residual->type != GGML_TYPE_F32 || post->type != GGML_TYPE_F32 ||
+            post_dst->type != GGML_TYPE_F32 || rms_norm->type != GGML_TYPE_F32 ||
+            mul_tensor->type != GGML_TYPE_F32 || w->type != GGML_TYPE_F32) {
+        return false;
+    }
+    const int64_t n_embd   = x->ne[0];
+    const int64_t n_tokens = x->ne[1];
+    const int64_t hc       = residual->ne[1];
+    // Restrict to few-row decode/verify (n_tokens <= 24) where norm.cu also uses block_size=512 for bit-exact parity.
+    if (n_tokens > 3*MMQ_FEW_NCOLS ||
+            post_dst->ne[0] != n_embd || post_dst->ne[1] != hc || post_dst->ne[2] != n_tokens || post_dst->ne[3] != 1 ||
+            !ggml_are_same_shape(post_dst, mul_tensor) || !ggml_is_contiguous(post_dst) ||
+            !ggml_is_contiguous(mul_tensor) || !ggml_is_contiguous(w) ||
+            w->ne[0] != n_embd || (w->ne[1] != 1 && w->ne[1] != hc) || w->ne[2] != 1 || w->ne[3] != 1 ||
+            n_embd % 1024 != 0 || x->nb[0] != sizeof(float) || residual->nb[0] != sizeof(float) ||
+            x->nb[1] % 16 != 0 || residual->nb[1] % 16 != 0 || residual->nb[2] % 16 != 0 ||
+            !ggml_cuda_is_aligned(x, 16) || !ggml_cuda_is_aligned(residual, 16) ||
+            !ggml_cuda_is_aligned(post_dst, 16) || !ggml_cuda_is_aligned(mul_tensor, 16) || !ggml_cuda_is_aligned(w, 16) ||
+            post_dst->data == mul_tensor->data) {
+        return false;
+    }
+
+    float eps = 0.0f;
+    memcpy(&eps, rms_norm->op_params, sizeof(float));
+    if (eps < 0.0f) {
+        return false;
+    }
+    const float gate_in  = gate_scale_in  ? ggml_get_op_params_f32(gate_scale_in,  0) : 1.0f;
+    const float gate_out = gate_scale_out ? ggml_get_op_params_f32(gate_scale_out, 0) : 1.0f;
+
+    int4 * q_d4  = nullptr;
+    int4 * q_ds4 = nullptr;
+    const int ncg = (int) ((n_tokens + MMQ_FEW_NCOLS - 1) / MMQ_FEW_NCOLS);
+    const int64_t q_ne0 = n_embd * hc;
+    if ((want_d4 || want_ds4) && prequant_ne0 == q_ne0 && q_ne0 % QK_K == 0 &&
+            n_tokens >= 1 && n_tokens <= 3*MMQ_FEW_NCOLS) {
+        const size_t nbytes = (size_t) (q_ne0 / QK_K) * ncg * MMQ_FEW_Q8_1_INT4 * sizeof(int4);
+        std::array<const void *, 2> qs = { nullptr, nullptr };
+        if (want_d4) {
+            ctx.mmq_few_prequant_bufs.push_back(std::make_unique<ggml_cuda_pool_alloc<char>>(ctx.pool(), nbytes));
+            q_d4 = (int4 *) ctx.mmq_few_prequant_bufs.back()->get();
+            qs[0] = q_d4;
+        }
+        if (want_ds4) {
+            ctx.mmq_few_prequant_bufs.push_back(std::make_unique<ggml_cuda_pool_alloc<char>>(ctx.pool(), nbytes));
+            q_ds4 = (int4 *) ctx.mmq_few_prequant_bufs.back()->get();
+            qs[1] = q_ds4;
+        }
+        ctx.mmq_few_prequant[mul_tensor] = qs;
+    }
+
+    const int nrows_total = (int) (hc * n_tokens);
+    const bool use_512 = (n_embd % 2048 == 0);
+    const ggml_cuda_kernel_launch_params lp(dim3(nrows_total, 1, 1), dim3(use_512 ? 512 : 256, 1, 1), 0, ctx.stream());
+
+    const float * px  = (const float *) x->data;
+    const float * pr  = (const float *) residual->data;
+    const float * pp  = (const float *) post->data;
+    const float * pw  = (const float *) w->data;
+    float * pdp       = (float *) post_dst->data;
+    float * pdm       = (float *) mul_tensor->data;
+
+    const int64_t sx1 = x->nb[1]        / sizeof(float);
+    const int64_t sr1 = residual->nb[1] / sizeof(float);
+    const int64_t sr2 = residual->nb[2] / sizeof(float);
+    const int64_t sp0 = post->nb[0]     / sizeof(float);
+    const int64_t sp1 = post->nb[1]     / sizeof(float);
+    const int64_t sd1 = post_dst->nb[1] / sizeof(float);
+    const int64_t sd2 = post_dst->nb[2] / sizeof(float);
+    const int w_nrows = (int) w->ne[1];
+
+    auto dispatch = [&](auto bs_tag, auto gated_tag) {
+        constexpr int BS = decltype(bs_tag)::value;
+        constexpr bool G = decltype(gated_tag)::value;
+        if (q_d4 && q_ds4) {
+            ggml_cuda_kernel_launch(dsv4_hc_post_rms_norm_mul_f32<BS, G, true,  true>,  lp, px, pr, pp, pw, pdp, pdm, (int) n_embd, (int) hc, w_nrows, sx1, sr1, sr2, sp0, sp1, sd1, sd2, gate_in, gate_out, eps, q_d4, q_ds4, ncg);
+        } else if (q_d4) {
+            ggml_cuda_kernel_launch(dsv4_hc_post_rms_norm_mul_f32<BS, G, true,  false>, lp, px, pr, pp, pw, pdp, pdm, (int) n_embd, (int) hc, w_nrows, sx1, sr1, sr2, sp0, sp1, sd1, sd2, gate_in, gate_out, eps, q_d4, q_ds4, ncg);
+        } else if (q_ds4) {
+            ggml_cuda_kernel_launch(dsv4_hc_post_rms_norm_mul_f32<BS, G, false, true>,  lp, px, pr, pp, pw, pdp, pdm, (int) n_embd, (int) hc, w_nrows, sx1, sr1, sr2, sp0, sp1, sd1, sd2, gate_in, gate_out, eps, q_d4, q_ds4, ncg);
+        } else {
+            ggml_cuda_kernel_launch(dsv4_hc_post_rms_norm_mul_f32<BS, G, false, false>, lp, px, pr, pp, pw, pdp, pdm, (int) n_embd, (int) hc, w_nrows, sx1, sr1, sr2, sp0, sp1, sd1, sd2, gate_in, gate_out, eps, q_d4, q_ds4, ncg);
+        }
+    };
+    if (use_512) {
+        if (gated) dispatch(std::integral_constant<int, 512>{}, std::true_type{});
+        else       dispatch(std::integral_constant<int, 512>{}, std::false_type{});
+    } else {
+        if (gated) dispatch(std::integral_constant<int, 256>{}, std::true_type{});
+        else       dispatch(std::integral_constant<int, 256>{}, std::false_type{});
+    }
+    return true;
+}

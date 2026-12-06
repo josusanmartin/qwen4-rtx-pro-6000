@@ -142,6 +142,9 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
     ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_tokens);
     ggml_tensor * unary       = ggml_reshape_2d(ctx0,
             ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_tokens);
+    // Keep MUL_MAT -> TOP_K -> RESHAPE -> GET_ROWS adjacent so CUDA can fuse LM-head + Top-K + gather
+    // and release raw logits immediately instead of holding them across the selector lattice.
+    ggml_build_forward_expand(g.gf, unary);
     ggml_tensor * gate        = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
 
     // Everything below indexes [.., tokens_per_block, n_blocks]: the block
@@ -221,4 +224,8 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
     build_logits(cur);
 
     build_dflash2_selector(*this, model, inp_tokens);
+    // DFlash2 drafting requests no raw logits (n_outputs == 0), only the selector lattice in t_h_nextn.
+    if (n_outputs == 0) {
+        res->t_logits = nullptr;
+    }
 }

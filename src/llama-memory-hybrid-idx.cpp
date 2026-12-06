@@ -64,10 +64,21 @@ llama_memory_hybrid_idx::llama_memory_hybrid_idx(
         hparams_idx.n_embd_head_k_mla_impl = model.hparams.indexer_head_size;
         hparams_idx.n_embd_head_v_mla_impl = model.hparams.indexer_head_size;
 
-        LLAMA_LOG_INFO("%s: creating indexer KV cache, size = %u cells\n", __func__, kv_size);
+        ggml_type idx_type_k = type_k;
+        if (const char * env_idx_tk = std::getenv("LLAMA_IDX_TYPE_K")) {
+            if (std::strcmp(env_idx_tk, "q4_0") == 0) {
+                idx_type_k = GGML_TYPE_Q4_0;
+            } else if (std::strcmp(env_idx_tk, "q8_0") == 0) {
+                idx_type_k = GGML_TYPE_Q8_0;
+            } else if (std::strcmp(env_idx_tk, "f16") == 0) {
+                idx_type_k = GGML_TYPE_F16;
+            }
+        }
+
+        LLAMA_LOG_INFO("%s: creating indexer KV cache, size = %u cells, type = %s\n", __func__, kv_size, ggml_type_name(idx_type_k));
 
         return new llama_kv_cache(
-            model, no_alloc, hparams_idx, type_k, type_v, v_trans, offload, unified,
+            model, no_alloc, hparams_idx, idx_type_k, type_v, v_trans, offload, unified,
             kv_size, n_seq_max, n_swa, swa_type,
             nullptr, filter_idx, nullptr, nullptr, "idx_");
     }()) {}

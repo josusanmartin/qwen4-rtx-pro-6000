@@ -1593,3 +1593,15 @@ static __inline__ void ggml_cuda_kernel_launch(Kernel kernel, const ggml_cuda_ke
     kernel<<<launch_params.block_nums, launch_params.block_dims, launch_params.shmem, launch_params.stream>>>(std::forward<Args>(args)... );
     CUDA_CHECK(cudaGetLastError());
 }
+
+bool ggml_backend_buft_is_cuda_mapped_host(ggml_backend_buffer_type_t buft);
+
+static inline bool ggml_cuda_tensor_is_mapped_host(const ggml_tensor * t) {
+    while (t != nullptr) {
+        if (t->buffer != nullptr) {
+            return ggml_backend_buft_is_cuda_mapped_host(ggml_backend_buffer_get_type(t->buffer));
+        }
+        t = t->view_src;
+    }
+    return false;
+}

@@ -273,10 +273,71 @@ void ggml_cuda_qsa_build_compact_mask(ggml_backend_cuda_context & ctx, const ggm
     CUDA_CHECK(cudaGetLastError());
 }
 
+template <int RB>
+static __global__ void k_qsa_gather_kv_host_to_vram(
+        const char    * __restrict__ src_K,
+        const char    * __restrict__ src_V,
+        char          * __restrict__ dst_K,
+        char          * __restrict__ dst_V,
+        const half    * __restrict__ src_mask,
+        half          * __restrict__ dst_mask,
+        const int32_t * __restrict__ sparse_idx,
+        const int32_t * __restrict__ sparse_count,
+        const int n_kv, const int Hkv, const int T, const int dst_stride_rows, const int sparse_stride,
+        const int64_t nb11, const int64_t nb12, const int64_t nb13,
+        const int64_t nb21, const int64_t nb22, const int64_t nb23,
+        const int64_t ms1,  const int64_t ms3) {
+    static_assert(RB % 16 == 0, "RB must be a multiple of 16 bytes");
+    constexpr int CPR = RB / 16;
+
+    const int seq = blockIdx.y;
+    const int cnt = min(dst_stride_rows, sparse_count ? sparse_count[seq] : n_kv);
+    const int32_t * sidx = sparse_idx ? (sparse_idx + (int64_t) seq * sparse_stride) : nullptr;
+
+    const int warps_per_blk = blockDim.x >> 5;
+    const int warp_id       = blockIdx.x * warps_per_blk + (threadIdx.x >> 5);
+    const int total_warps   = gridDim.x * warps_per_blk;
+    const int lane          = threadIdx.x & 31;
+
+    const char * src_K_seq = src_K + (int64_t) seq * nb13;
+    const char * src_V_seq = src_V + (int64_t) seq * nb23;
+    const int64_t dst_head_stride = (int64_t) dst_stride_rows * RB;
+    char * dst_K_seq = dst_K + (int64_t) seq * Hkv * dst_head_stride;
+    char * dst_V_seq = dst_V + (int64_t) seq * Hkv * dst_head_stride;
+
+    const int total_vecs = Hkv * CPR;
+    for (int r = warp_id; r < cnt; r += total_warps) {
+        const int src_row = sidx ? sidx[r] : r;
+        const int64_t src_k_row = (int64_t) src_row * nb11;
+        const int64_t src_v_row = (int64_t) src_row * nb21;
+        for (int v = lane; v < total_vecs; v += 32) {
+            const int h = v / CPR;
+            const int c = v - h * CPR;
+            const int4 kval = *(const int4 *)(src_K_seq + (int64_t) h * nb12 + src_k_row + c * 16);
+            *(int4 *)(dst_K_seq + (int64_t) h * dst_head_stride + (int64_t) r * RB + c * 16) = kval;
+        }
+        for (int v = lane; v < total_vecs; v += 32) {
+            const int h = v / CPR;
+            const int c = v - h * CPR;
+            const int4 vval = *(const int4 *)(src_V_seq + (int64_t) h * nb22 + src_v_row + c * 16);
+            *(int4 *)(dst_V_seq + (int64_t) h * dst_head_stride + (int64_t) r * RB + c * 16) = vval;
+        }
+        if (dst_mask != nullptr) {
+            for (int t = lane; t < T; t += 32) {
+                dst_mask[(int64_t)(seq * T + t) * dst_stride_rows + r] =
+                    src_mask[(int64_t) seq * ms3 + (int64_t) t * ms1 + src_row];
+            }
+        }
+    }
+}
+
 template <int RP, int TK>
-static void gqaq_launch(ggml_backend_cuda_context & ctx, gqaq::params p, int n_seq, const ggml_tensor * mask, int32_t n_kv_max, bool direct_qsa_mask = false) {
+static void gqaq_launch(
+        ggml_backend_cuda_context & ctx, gqaq::params p, int n_seq, const ggml_tensor * mask,
+        int32_t n_kv_max, bool direct_qsa_mask = false, bool kv_is_mapped_host = false) {
     // two full waves of blocks: n_split / NTEAM blocks per (kv head, seq)
     constexpr int NTEAM = gqaq::team_cfg<TK, TK, RP>::NTEAM;
+    constexpr int RB    = gqaq::row_info<256, TK>::bytes;
     const auto & device = ggml_cuda_info().devices[ggml_cuda_get_device()];
 
     const bool use_sparse = direct_qsa_mask || (!gqaq_sparse_disabled() && n_kv_max > 0 && mask != nullptr &&
@@ -284,6 +345,8 @@ static void gqaq_launch(ggml_backend_cuda_context & ctx, gqaq::params p, int n_s
 
     ggml_cuda_pool_alloc<int32_t> sparse_idx(ctx.pool());
     ggml_cuda_pool_alloc<int32_t> sparse_cnt(ctx.pool());
+    ggml_cuda_pool_alloc<char>    kv_compact(ctx.pool());
+    ggml_cuda_pool_alloc<half>    mask_compact(ctx.pool());
     if (use_sparse) {
         const int max_union = std::min<int>(p.n_kv, p.T * n_kv_max);
         if (direct_qsa_mask) {
@@ -304,6 +367,43 @@ static void gqaq_launch(ggml_backend_cuda_context & ctx, gqaq::params p, int n_s
             p.sparse_stride = max_union;
         }
 
+        if (kv_is_mapped_host) {
+            const size_t kv_half_bytes = (size_t) n_seq * p.Hkv * max_union * RB;
+            const size_t kv_half_pad   = (kv_half_bytes + 255) & ~(size_t) 255;
+            kv_compact.alloc(2 * kv_half_pad);
+            char * dst_K = kv_compact.ptr;
+            char * dst_V = kv_compact.ptr + kv_half_pad;
+            const bool compact_m = (!direct_qsa_mask && p.mask != nullptr);
+            if (compact_m) {
+                mask_compact.alloc((size_t) n_seq * p.T * max_union);
+            }
+            const int n_blk_x = std::max(1, std::min(128, (max_union + 7) / 8));
+            k_qsa_gather_kv_host_to_vram<RB><<<dim3(n_blk_x, n_seq, 1), 256, 0, ctx.stream()>>>(
+                p.K, p.V, dst_K, dst_V,
+                compact_m ? p.mask : nullptr,
+                compact_m ? mask_compact.ptr : nullptr,
+                p.sparse_idx, p.sparse_count,
+                p.n_kv, p.Hkv, p.T, max_union, p.sparse_stride,
+                p.nb11, p.nb12, p.nb13,
+                p.nb21, p.nb22, p.nb23,
+                p.nb31 / (int64_t) sizeof(half), p.nb33 / (int64_t) sizeof(half));
+            CUDA_CHECK(cudaGetLastError());
+            p.K = dst_K;
+            p.V = dst_V;
+            p.nb11 = RB;
+            p.nb12 = (int64_t) max_union * RB;
+            p.nb13 = (int64_t) p.Hkv * p.nb12;
+            p.nb21 = RB;
+            p.nb22 = p.nb12;
+            p.nb23 = p.nb13;
+            p.sparse_idx = nullptr;
+            if (compact_m) {
+                p.mask = mask_compact.ptr;
+                p.nb31 = (int64_t) max_union * sizeof(half);
+                p.nb33 = (int64_t) p.T * max_union * sizeof(half);
+            }
+        }
+
         const int max_tiles = (max_union + gqaq::BN - 1) / gqaq::BN;
         int ns = std::max(1, (device.nsm * NTEAM) / (p.Hkv * n_seq));
         if (ns > max_tiles) ns = max_tiles;
@@ -312,6 +412,31 @@ static void gqaq_launch(ggml_backend_cuda_context & ctx, gqaq::params p, int n_s
         p.n_split         = ns;
         p.tiles_per_split = (max_tiles + ns - 1) / ns;
     } else {
+        if (kv_is_mapped_host) {
+            const size_t kv_half_bytes = (size_t) n_seq * p.Hkv * p.n_kv * RB;
+            const size_t kv_half_pad   = (kv_half_bytes + 255) & ~(size_t) 255;
+            kv_compact.alloc(2 * kv_half_pad);
+            char * dst_K = kv_compact.ptr;
+            char * dst_V = kv_compact.ptr + kv_half_pad;
+            const int n_blk_x = std::max(1, std::min(128, (p.n_kv + 7) / 8));
+            k_qsa_gather_kv_host_to_vram<RB><<<dim3(n_blk_x, n_seq, 1), 256, 0, ctx.stream()>>>(
+                p.K, p.V, dst_K, dst_V,
+                nullptr, nullptr,
+                nullptr, nullptr,
+                p.n_kv, p.Hkv, p.T, p.n_kv, 0,
+                p.nb11, p.nb12, p.nb13,
+                p.nb21, p.nb22, p.nb23,
+                0, 0);
+            CUDA_CHECK(cudaGetLastError());
+            p.K = dst_K;
+            p.V = dst_V;
+            p.nb11 = RB;
+            p.nb12 = (int64_t) p.n_kv * RB;
+            p.nb13 = (int64_t) p.Hkv * p.nb12;
+            p.nb21 = RB;
+            p.nb22 = p.nb12;
+            p.nb23 = p.nb13;
+        }
         const bool short_verify = TK == gqaq::KV_Q4_0 && (RP == 48 || RP == 64 || RP == 80 || RP == 96) &&
             (p.T >= 7 && p.T <= 16) &&
             p.G == 6 && p.Hkv == 4 && n_seq == 1 && p.n_kv <= 24576 &&
@@ -332,6 +457,20 @@ static void gqaq_launch(ggml_backend_cuda_context & ctx, gqaq::params p, int n_s
         gqaq::launch<256, RP, TK, TK, false>(p, n_seq, parts.ptr, meta.ptr, ctx.stream());
     }
     CUDA_CHECK(cudaGetLastError());
+}
+
+static void gqaq_dispatch_rp(
+        ggml_backend_cuda_context & ctx, const gqaq::params & p, int n_seq, const ggml_tensor * mask,
+        int32_t n_kv_max, bool q8, bool direct_qsa_mask, bool kv_is_mapped_host) {
+    const int RP = ((p.T * p.G + 15) / 16) * 16;
+    switch (RP) {
+        case 16: q8 ? gqaq_launch<16, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host) : gqaq_launch<16, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+        case 32: q8 ? gqaq_launch<32, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host) : gqaq_launch<32, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+        case 48: q8 ? gqaq_launch<48, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host) : gqaq_launch<48, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+        case 64: q8 ? gqaq_launch<64, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host) : gqaq_launch<64, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+        case 80: q8 ? gqaq_launch<80, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host) : gqaq_launch<80, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+        default: gqaq_launch<96, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask, kv_is_mapped_host); break;
+    }
 }
 
 bool ggml_cuda_fattn_gqaq_can_use_direct_mask(const int device, const ggml_tensor * dst, const ggml_tensor * sel, int & out_T, int & out_max_union) {
@@ -415,19 +554,22 @@ bool ggml_cuda_fattn_gqaq_try(ggml_backend_cuda_context & ctx, ggml_tensor * dst
     memcpy(&softcap,  (const float *) dst->op_params + 2, sizeof(float));
     if (max_bias != 0.0f || softcap != 0.0f) return false;
 
+    const bool kv_is_mapped_host = ggml_cuda_tensor_is_mapped_host(K) || ggml_cuda_tensor_is_mapped_host(V);
+
     if (Q->ne[2] % K->ne[2] != 0) return false;
     const int G = Q->ne[2] / K->ne[2];
     const int T = Q->ne[1];
     const int rows = T * G;
     // Q8_0 RP=64 fits in 100,352 B <= 99 KiB on sm_86 with MT_SLOT=8 (so require T <= 8 when Q8_0 && rows > 48).
     const int max_rows = K->type == GGML_TYPE_Q4_0 ? 96 : 64;
-    if (rows > max_rows) return false;
-    if (K->type == GGML_TYPE_Q8_0 && rows > 48 && T > 8) return false;
+    const bool needs_slice = (rows > max_rows) || (T > gqaq::MT_MAX) || (K->type == GGML_TYPE_Q8_0 && rows > 48 && T > 8);
+    if (needs_slice && (!kv_is_mapped_host || G > max_rows || direct_qsa_mask)) {
+        return false;
+    }
     const int n_seq = Q->ne[3];
     if (K->ne[3] != 1 && K->ne[3] != n_seq) return false;
     if (mask->ne[3] != 1 && mask->ne[3] != n_seq) return false;
     if (mask->ne[1] < T) return false;
-    if (T > gqaq::MT_MAX) return false;
     if ((uintptr_t) mask->data % 16 != 0 || mask->nb[1] % 16 != 0 || mask->nb[3] % 16 != 0) return false;
 
     auto al16 = [](const ggml_tensor * t) {
@@ -448,11 +590,77 @@ bool ggml_cuda_fattn_gqaq_try(ggml_backend_cuda_context & ctx, ggml_tensor * dst
     p.nb31 = mask->nb[1]; p.nb33 = mask->ne[3] > 1 ? mask->nb[3] : 0;
 
     const int32_t n_kv_max = ggml_get_op_params_i32(dst, 4);
-    const int RP = ((rows + 15) / 16) * 16;
     const bool q8 = K->type == GGML_TYPE_Q8_0;
+
+    if (needs_slice) {
+        const int t_step = std::max(1, std::min<int>(8, max_rows / G));
+        const bool use_sparse_global = (!gqaq_sparse_disabled() && n_kv_max > 0 && mask != nullptr &&
+            p.n_kv >= std::max<int>(4096, 2 * n_kv_max));
+
+        ggml_cuda_pool_alloc<char> kv_vram_once(ctx.pool());
+        bool slice_mapped_host = kv_is_mapped_host;
+        if (kv_is_mapped_host && !use_sparse_global) {
+            const int rb = q8 ? gqaq::row_info<256, gqaq::KV_Q8_0>::bytes : gqaq::row_info<256, gqaq::KV_Q4_0>::bytes;
+            const int kv_seqs = K->ne[3] > 1 ? n_seq : 1;
+            const size_t kv_half_bytes = (size_t) kv_seqs * p.Hkv * p.n_kv * rb;
+            const size_t kv_half_pad   = (kv_half_bytes + 255) & ~(size_t) 255;
+            kv_vram_once.alloc(2 * kv_half_pad);
+            char * dst_K = kv_vram_once.ptr;
+            char * dst_V = kv_vram_once.ptr + kv_half_pad;
+            const int n_blk_x = std::max(1, std::min(128, (p.n_kv + 7) / 8));
+            if (q8) {
+                k_qsa_gather_kv_host_to_vram<gqaq::row_info<256, gqaq::KV_Q8_0>::bytes><<<dim3(n_blk_x, kv_seqs, 1), 256, 0, ctx.stream()>>>(
+                    p.K, p.V, dst_K, dst_V, nullptr, nullptr, nullptr, nullptr,
+                    p.n_kv, p.Hkv, 0, p.n_kv, 0,
+                    p.nb11, p.nb12, p.nb13, p.nb21, p.nb22, p.nb23, 0, 0);
+            } else {
+                k_qsa_gather_kv_host_to_vram<gqaq::row_info<256, gqaq::KV_Q4_0>::bytes><<<dim3(n_blk_x, kv_seqs, 1), 256, 0, ctx.stream()>>>(
+                    p.K, p.V, dst_K, dst_V, nullptr, nullptr, nullptr, nullptr,
+                    p.n_kv, p.Hkv, 0, p.n_kv, 0,
+                    p.nb11, p.nb12, p.nb13, p.nb21, p.nb22, p.nb23, 0, 0);
+            }
+            CUDA_CHECK(cudaGetLastError());
+            p.K = dst_K;
+            p.V = dst_V;
+            p.nb11 = rb;
+            p.nb12 = (int64_t) p.n_kv * rb;
+            p.nb13 = kv_seqs > 1 ? (int64_t) p.Hkv * p.nb12 : 0;
+            p.nb21 = rb;
+            p.nb22 = p.nb12;
+            p.nb23 = p.nb13;
+            slice_mapped_host = false;
+        }
+
+        for (int seq = 0; seq < n_seq; ++seq) {
+            for (int t0 = 0; t0 < T; t0 += t_step) {
+                const int t_cur = std::min(t_step, T - t0);
+                gqaq::params p_sub = p;
+                p_sub.T    = t_cur;
+                p_sub.Q    = p.Q + (size_t) seq * p.nb03 + (size_t) t0 * p.nb01;
+                p_sub.K    = p.K + (size_t) seq * p.nb13;
+                p_sub.V    = p.V + (size_t) seq * p.nb23;
+                p_sub.nb13 = 0;
+                p_sub.nb23 = 0;
+                p_sub.mask = (const half *) ((const char *) p.mask + (size_t) seq * p.nb33 + (size_t) t0 * p.nb31);
+                p_sub.nb33 = 0;
+                p_sub.dst  = p.dst + ((size_t) seq * T + t0) * p.H * 256;
+
+                ggml_tensor mask_sub = *mask;
+                mask_sub.data  = const_cast<half *>(p_sub.mask);
+                mask_sub.ne[1] = t_cur;
+                mask_sub.ne[3] = 1;
+                mask_sub.nb[3] = 0;
+
+                gqaq_dispatch_rp(ctx, p_sub, 1, &mask_sub, n_kv_max, q8, /* direct_qsa_mask = */ false, slice_mapped_host);
+            }
+        }
+        return true;
+    }
+
+    const int RP = ((rows + 15) / 16) * 16;
     // For deep context Q4_0 with RP > 64 (NTEAM=1), splitting into two NTEAM=2 launches (T1=8 -> RP=48, T2=T-8 -> RP<=48)
     // is ~2.2-2.6 ms faster across 16 layers at 222k ctx because each 2-team CTA overlaps MMA with KV decode.
-    if (!q8 && n_kv_max == 0 && n_seq == 1 && G == 6 && RP > 64 && T > 8 && p.n_kv > 190000) {
+    if (!kv_is_mapped_host && !q8 && n_kv_max == 0 && n_seq == 1 && G == 6 && RP > 64 && T > 8 && p.n_kv > 190000) {
         gqaq::params p1 = p;
         p1.T = 8;
         gqaq_launch<48, gqaq::KV_Q4_0>(ctx, p1, 1, mask, 0);
@@ -470,13 +678,6 @@ bool ggml_cuda_fattn_gqaq_try(ggml_backend_cuda_context & ctx, ggml_tensor * dst
         }
         return true;
     }
-    switch (RP) {
-        case 16: q8 ? gqaq_launch<16, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask) : gqaq_launch<16, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-        case 32: q8 ? gqaq_launch<32, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask) : gqaq_launch<32, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-        case 48: q8 ? gqaq_launch<48, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask) : gqaq_launch<48, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-        case 64: q8 ? gqaq_launch<64, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask) : gqaq_launch<64, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-        case 80: q8 ? gqaq_launch<80, gqaq::KV_Q8_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask) : gqaq_launch<80, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-        default: gqaq_launch<96, gqaq::KV_Q4_0>(ctx, p, n_seq, mask, n_kv_max, direct_qsa_mask); break;
-    }
+    gqaq_dispatch_rp(ctx, p, n_seq, mask, n_kv_max, q8, direct_qsa_mask, kv_is_mapped_host);
     return true;
 }

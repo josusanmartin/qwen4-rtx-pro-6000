@@ -126,7 +126,7 @@ __device__ __forceinline__ void load_raw_async_sparse(
         const int row = i / CPR;
         const int off = (i - row * CPR) * 16;
         const bool ok = row < n_valid;
-        const int kv_row = ok ? sidx[kv0 + row] : 0;
+        const int kv_row = ok ? (sidx ? sidx[kv0 + row] : (kv0 + row)) : 0;
         const char * s = src + (ok ? (int64_t) kv_row * nb1 + off : 0);
         asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;"
                      :: "r"(smem_u32(raw + row * RB + off)), "l"(s), "r"(ok ? 16 : 0));
@@ -196,7 +196,7 @@ __global__ void __launch_bounds__(NT * team_cfg<TK, TV, RP>::NTEAM, 1) fattn_gqa
 
     const char * Kh = p.K + seq * p.nb13 + hkv * p.nb12;
     const char * Vh = p.V + seq * p.nb23 + hkv * p.nb22;
-    const int32_t * sidx = SPARSE ? (p.sparse_idx + (int64_t) seq * p.sparse_stride) : nullptr;
+    const int32_t * sidx = (SPARSE && p.sparse_idx) ? (p.sparse_idx + (int64_t) seq * p.sparse_stride) : nullptr;
     const int n_kv_eff   = SPARSE ? p.sparse_count[seq] : p.n_kv;
     const int n_tiles    = (n_kv_eff + BN - 1) / BN;
     const int tps        = SPARSE ? ((n_tiles + p.n_split - 1) / p.n_split) : p.tiles_per_split;
@@ -229,7 +229,7 @@ __global__ void __launch_bounds__(NT * team_cfg<TK, TV, RP>::NTEAM, 1) fattn_gqa
                     const int64_t ms1  = p.nb31 / 2;
                     for (int i = tid; i < p.T * BN; i += NT) {
                         const int t = i / BN, col = i - t * BN;
-                        ms[t * BN + col] = col < n_val ? mbase[t * ms1 + sidx[kv0 + col]] : __float2half(-INFINITY);
+                        ms[t * BN + col] = col < n_val ? mbase[t * ms1 + (sidx ? sidx[kv0 + col] : (kv0 + col))] : __float2half(-INFINITY);
                     }
                 }
             }
