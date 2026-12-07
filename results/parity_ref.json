@@ -1,0 +1,41 @@
+[
+  {
+    "id": "parity_quicksort",
+    "content": "",
+    "reasoning": "The user wants an in-place Hoare-partition quicksort in C++20 for std::vector<int>. Let me write clean, correct code.\n\nHoare partition: pick pivot, partition such that elements < pivot on left, >= on right, return index j where the array is split into [lo..j] and [j+1..hi].\n\nStandard Hoare partition scheme:\n\n```cpp\nint hoare_partition(std::vector<int>& a, int lo, int hi) {\n    int pivot = a[lo + (hi - lo) / 2];\n    int i = lo - 1;\n    int j = hi + 1;\n    while (true) {\n        do { ++i; } while (a[i] < pivot);\n        do { --j; } while (a[j] > pivot);\n        if (i >= j) return j;\n        std::swap(a[i], a[j]);\n    }\n}\n```\n\nThis is the classic version from Wikipedia / cppreference. It requires that pivot value exists in the array (it does, since it's a[lo] or a[mid]). The scans terminate because pivot value is present.\n\nThen",
+    "usage": {
+      "completion_tokens": 256,
+      "prompt_tokens": 55,
+      "total_tokens": 311,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  },
+  {
+    "id": "parity_bitmask_dp",
+    "content": "",
+    "reasoning": "The Held-Karp algorithm (Dynamic Programming) for the Traveling Salesman Problem.\nAn $N \\times N$ distance matrix.\nPython.\n\n    *   Time Complexity: $O(N^2 \\cdot 2^N)$.\n    *   Space Complexity: $O(N \\cdot 2^N)$.\n    *   This is much better than $O(N!)$ but still exponential. It's practical for $N$ up to about 20-25.\n\n    *   *State:* $dp[S][i]$ = minimum cost to visit the set of cities $S$ starting and ending at city $i$.\n    *   *Base Case:* $dp[\\{0\\}][0] = 0$ (assuming city 0 is the start/end point).\n    *   *Transition:* $dp[S][i] = \\min_{j \\in S, j \\neq i} (dp[S \\setminus \\{i\\}][j] + dist[j][i])$.\n    *   *Final Answer:* $\\min_{i \\neq 0} (dp[\\text{all cities}][i] + dist[i][0])$.",
+    "usage": {
+      "completion_tokens": 256,
+      "prompt_tokens": 51,
+      "total_tokens": 307,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  },
+  {
+    "id": "parity_cuda_reduce",
+    "content": "",
+    "reasoning": "The user wants a warp-level fp32 sum reduction using `__shfl_down_sync`. Let me write concise, correct CUDA code.\n\nKey points:\n- Full mask `0xffffffff` for all 32 lanes.\n- Offsets 16, 8, 4, 2, 1.\n- Result valid in lane 0.\n- Optionally mention butterfly (`__shfl_xor_sync`) for all-lanes result.\n\nLet me write a clean example with a kernel showing usage, plus notes.\n\nI'll provide:\n\n```cuda\n#include <cuda_runtime.h>\n\n__device__ __forceinline__ float warp_reduce_sum(float val) {\n    #pragma unroll\n    for (int offset = 16; offset > 0; offset >>= 1) {\n        val += __shfl_down_sync(0xffffffffu, val, offset);\n    }\n    return val;  // valid in lane 0\n}\n```\n\nThen a kernel that reduces a block, and a note about partial warps / inactive lanes.\n\nAlso mention `__reduce_add_sync` for sm_80+ (integer only actually \u2014 `__reduce_add_sync` supports unsigned/int only",
+    "usage": {
+      "completion_tokens": 256,
+      "prompt_tokens": 52,
+      "total_tokens": 308,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+]

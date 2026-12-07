@@ -440,7 +440,7 @@ static void gqaq_launch(
         const bool short_verify = TK == gqaq::KV_Q4_0 && (RP == 48 || RP == 64 || RP == 80 || RP == 96) &&
             (p.T >= 7 && p.T <= 16) &&
             p.G == 6 && p.Hkv == 4 && n_seq == 1 && p.n_kv <= 24576 &&
-            device.cc == GGML_CUDA_CC_AMPERE_GA10X && device.nsm == 82;
+            (device.nsm >= 128 || (device.cc == GGML_CUDA_CC_AMPERE_GA10X && device.nsm == 82));
         const int waves = short_verify ? 1 : 2;
         gqaq::split_count<TK, TK, RP>(p, std::max(1, (waves * device.nsm * NTEAM) / (p.Hkv * n_seq)));
     }

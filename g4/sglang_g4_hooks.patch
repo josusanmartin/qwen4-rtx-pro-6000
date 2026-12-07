@@ -1,0 +1,42 @@
+diff --git a/python/sglang/srt/model_executor/model_runner.py b/python/sglang/srt/model_executor/model_runner.py
+index 60a8073f75..16b6e2b414 100644
+--- a/python/sglang/srt/model_executor/model_runner.py
++++ b/python/sglang/srt/model_executor/model_runner.py
+@@ -1484,6 +1484,15 @@ class ModelRunner:
+         report_online_quantization(
+             model=self.model,
+         )
++        # [G4-OPT-HOOK]
++        import sys as _g4_sys
++        if '/content/qwen4-g4/g4' not in _g4_sys.path:
++            _g4_sys.path.insert(0, '/content/qwen4-g4/g4')
++        import sglang_g4_opt as _g4_opt
++        if getattr(self, 'is_draft_worker', False):
++            _g4_opt.optimize_draft_model(self.model)
++        else:
++            _g4_opt.optimize_target_model(self.model)
+ 
+         maybe_register_debug_tensor_dump_hook(
+             model=self.model,
+diff --git a/python/sglang/srt/speculative/dflash_worker_v2.py b/python/sglang/srt/speculative/dflash_worker_v2.py
+index ffbd372260..3938933cf2 100644
+--- a/python/sglang/srt/speculative/dflash_worker_v2.py
++++ b/python/sglang/srt/speculative/dflash_worker_v2.py
+@@ -1095,7 +1095,7 @@ class DFlashWorkerV2(BaseSpecWorker):
+                 next_token_logits=None, hidden_states=hidden
+             ),
+             bs=1,
+-            lm_head=unwrap_lora_layer(self._target_worker.model_runner.model.lm_head),
++            lm_head=getattr(self._target_worker.model_runner.model, "_g4_draft_lm_head", None) or unwrap_lora_layer(self._target_worker.model_runner.model.lm_head),  # [G4-OPT-HOOK]
+             anchor_token_ids=torch.zeros((1,), dtype=torch.int64, device=self.device),
+             sampling_info=None,
+         )
+@@ -1244,7 +1244,7 @@ class DFlashWorkerV2(BaseSpecWorker):
+         if self.block_size <= 1:
+             return _eager("block_size<=1")
+         target_model = self._target_worker.model_runner.model
+-        lm_head = unwrap_lora_layer(getattr(target_model, "lm_head", None))
++        lm_head = getattr(target_model, "_g4_draft_lm_head", None) or unwrap_lora_layer(getattr(target_model, "lm_head", None))
+         if lm_head is None:
+             return _eager("no target lm_head")
+ 

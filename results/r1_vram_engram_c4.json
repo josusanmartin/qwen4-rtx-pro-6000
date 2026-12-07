@@ -1,0 +1,101 @@
+{
+  "label": "r1_vram_engram_c4",
+  "url": "http://127.0.0.1:8081",
+  "model": "qwen4-35b-a3b",
+  "greedy": false,
+  "no_thinking": false,
+  "timestamp": "2026-12-07T12:20:17Z",
+  "levels": [
+    {
+      "conc": 4,
+      "requests_total": 4,
+      "requests_ok": 4,
+      "wall_s": 7.864,
+      "total_prompt_tokens": 416,
+      "total_gen_tokens": 3600,
+      "wall_agg_tok_s": 457.77,
+      "decode_agg_tok_s": 522.2,
+      "mean_per_agent_decode_tok_s": 131.89,
+      "max_per_agent_decode_tok_s": 155.35,
+      "mean_per_agent_e2e_tok_s": 127.23,
+      "p50_ttft_ms": 254.8,
+      "p95_ttft_ms": 254.8,
+      "by_category": {
+        "novel_algo": {
+          "count": 4,
+          "mean_decode_tok_s": 131.89,
+          "max_decode_tok_s": 155.35,
+          "mean_e2e_tok_s": 127.23,
+          "mean_ttft_ms": 254.8,
+          "total_gen_tokens": 3600
+        }
+      },
+      "requests": [
+        {
+          "exercise_id": "novel_lockfree_deque",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 254.71760400000676,
+          "total_ms": 7648.880659999804,
+          "decode_ms": 7394.1630559997975,
+          "decode_tok_s": 121.58238778228325,
+          "e2e_tok_s": 117.66427533725216,
+          "server_gen_tok_s": 121.58510186234837,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "Let me implement a proper Chase-Lev work-stealing deque. Let me recall the algorithm and the subtleties.\n\nChase-Lev deque:\n- Circular buffer of items\n- `top` index and `bottom` index (bottom >= top-1, i.e., empty when top =="
+        },
+        {
+          "exercise_id": "novel_bplustree_rust",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 98,
+          "completion_tokens": 900,
+          "ttft_ms": 254.82317399996646,
+          "total_ms": 7040.546718000087,
+          "decode_ms": 6785.7235440001205,
+          "decode_tok_s": 132.48402976789237,
+          "e2e_tok_s": 127.83098188937959,
+          "server_gen_tok_s": 132.49163563650663,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete, self-contained in-memory B+ tree in Python with insert, point lookup, range_scan, delete with redistribution/merging, plus unit tests verifying sorted invariants across 2,000 random operations.\n\nLet me write a pro"
+        },
+        {
+          "exercise_id": "novel_dp_simd_matcher",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 254.78708399987227,
+          "total_ms": 6041.65795799986,
+          "decode_ms": 5786.870873999987,
+          "decode_tok_s": 155.3516606080058,
+          "e2e_tok_s": 148.96573196572558,
+          "server_gen_tok_s": 155.3633896109417,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a production-quality implementation: Myers O(ND) diff with linear-space divide & conquer (middle snake) reconstruction, plus unified diff formatter. Let me write careful, correct code.\n\nKey components:\n\n1. `find_middle_snake("
+        },
+        {
+          "exercise_id": "novel_cuda_radix_topk",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 116,
+          "completion_tokens": 900,
+          "ttft_ms": 254.85835400013457,
+          "total_ms": 7863.804887000015,
+          "decode_ms": 7608.94653299988,
+          "decode_tok_s": 118.150389952282,
+          "e2e_tok_s": 114.4484143404712,
+          "server_gen_tok_s": 118.15314671795134,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user is asking for a single-block CUDA kernel: selecting the top-K (K=2048) largest fp32 values + indices from N=131072 elements, using a multi-pass 11-bit radix histogram (2048 bins) in shared"
+        }
+      ]
+    }
+  ]
+}

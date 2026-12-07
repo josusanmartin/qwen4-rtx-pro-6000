@@ -1,0 +1,101 @@
+{
+  "label": "r3_llama_c4_nd2",
+  "url": "http://127.0.0.1:8081",
+  "model": "qwen4-35b-a3b",
+  "greedy": false,
+  "no_thinking": false,
+  "timestamp": "2026-12-07T12:29:40Z",
+  "levels": [
+    {
+      "conc": 4,
+      "requests_total": 4,
+      "requests_ok": 4,
+      "wall_s": 6.515,
+      "total_prompt_tokens": 416,
+      "total_gen_tokens": 3600,
+      "wall_agg_tok_s": 552.56,
+      "decode_agg_tok_s": 617.32,
+      "mean_per_agent_decode_tok_s": 154.5,
+      "max_per_agent_decode_tok_s": 164.04,
+      "mean_per_agent_e2e_tok_s": 148.12,
+      "p50_ttft_ms": 257.1,
+      "p95_ttft_ms": 257.1,
+      "by_category": {
+        "novel_algo": {
+          "count": 4,
+          "mean_decode_tok_s": 154.5,
+          "max_decode_tok_s": 164.04,
+          "mean_e2e_tok_s": 148.12,
+          "mean_ttft_ms": 257.1,
+          "total_gen_tokens": 3600
+        }
+      },
+      "requests": [
+        {
+          "exercise_id": "novel_lockfree_deque",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 256.96762300003684,
+          "total_ms": 5737.230686999737,
+          "decode_ms": 5480.2630639997005,
+          "decode_tok_s": 164.04322009751778,
+          "e2e_tok_s": 156.87010843739517,
+          "server_gen_tok_s": 164.05381914188723,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a Chase-Lev dynamic array deque implementation in C++20, with proper memory ordering, dynamic circular buffer resizing, and a correctness proof for the steal vs pop race on the last element.\n\nLet me think carefully about the "
+        },
+        {
+          "exercise_id": "novel_bplustree_rust",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 98,
+          "completion_tokens": 900,
+          "ttft_ms": 256.9420530003299,
+          "total_ms": 6021.071143999961,
+          "decode_ms": 5764.129090999631,
+          "decode_tok_s": 155.9645847286347,
+          "e2e_tok_s": 149.4750648971913,
+          "server_gen_tok_s": 155.97232610256734,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete, self-contained in-memory B+ tree in Python: insert, point lookup, range_scan, delete with node redistribution/merging, plus unit tests verifying sorted invariants across 2000 random operations.\n\nI should write pro"
+        },
+        {
+          "exercise_id": "novel_dp_simd_matcher",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 257.13521199986644,
+          "total_ms": 6082.01057999986,
+          "decode_ms": 5824.875367999994,
+          "decode_tok_s": 154.33806617371062,
+          "e2e_tok_s": 147.97738151912597,
+          "server_gen_tok_s": 154.34626373879186,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants Myers' O(ND) diff algorithm with linear-space (Hirschberg divide-and-conquer) reconstruction using middle snake, plus a unified diff formatter. This should handle 50,000-line files without O(N^2) memory.\n\nLet me think careful"
+        },
+        {
+          "exercise_id": "novel_cuda_radix_topk",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 116,
+          "completion_tokens": 900,
+          "ttft_ms": 257.3416529999122,
+          "total_ms": 6514.697552999678,
+          "decode_ms": 6257.355899999766,
+          "decode_tok_s": 143.67090738758102,
+          "e2e_tok_s": 138.14916082874745,
+          "server_gen_tok_s": 143.67616319758253,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user is asking for a single-block CUDA kernel that uses multi-pass 11-bit radix histogram + warp-ballot compaction to select the exact top-K (K=2048) largest values and indices from N=131072 fp32 values. Avoid global"
+        }
+      ]
+    }
+  ]
+}

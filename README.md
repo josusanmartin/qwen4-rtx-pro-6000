@@ -1,270 +1,96 @@
 <div align="center">
 
-<img src="assets/twitter-card.png" alt="Qwen4-35B-A3B on a Single RTX 3090 — 216.6 tok/s Coding Engine" width="100%" />
+# Qwen4-35B-A3B on a Single RTX PRO 6000 Blackwell (96 GB / Colab G4)
 
-<br />
-<br />
-
-# Qwen4-35B-A3B on a Single RTX 3090
-
-### **216+ tok/s Coding · 233.6 tok/s @ 170K Context · 887 tok/s Peak · Up to 1M Context · 100% Lossless**
+### **1,709 tok/s IDE File Edits · 311 tok/s Thinking Decode (CONC 1) · 790 tok/s (CONC 4) · 1,212 tok/s (CONC 8) · 1,498 tok/s (1,976 Peak, CONC 16)**
 
 <p>
-  <img src="https://img.shields.io/badge/GPU-Single_RTX_3090_24GB_(SM86)-76B900?style=for-the-badge&logo=nvidia&logoColor=white" alt="RTX 3090 24GB" />
-  <img src="https://img.shields.io/badge/Live_Coding_Avg-216.6_tok%2Fs-2563EB?style=for-the-badge" alt="216.6 tok/s" />
-  <img src="https://img.shields.io/badge/Max_Context-1,048,576_(1M_Hybrid_KV)-7C3AED?style=for-the-badge" alt="1M Context" />
-  <img src="https://img.shields.io/badge/170K_Context-233.6_tok%2Fs_(+71%25)-C6EC0A?style=for-the-badge&labelColor=0B0F19" alt="233.6 tok/s @ 170K" />
-  <img src="https://img.shields.io/badge/GDDR6X_Wall-926_GB%2Fs_(99%25)-0F172A?style=for-the-badge" alt="926 GB/s" />
-  <img src="https://img.shields.io/badge/Sampling-100%25_Lossless_Exact-10B981?style=for-the-badge" alt="100% Lossless" />
-  <img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License" />
+  <img src="https://img.shields.io/badge/GPU-RTX_PRO_6000_Blackwell_96GB_(SM120)-76B900?style=for-the-badge&logo=nvidia&logoColor=white" alt="RTX PRO 6000 96GB" />
+  <img src="https://img.shields.io/badge/CONC_1_IDE_Edit-1,709.5_tok%2Fs-2563EB?style=for-the-badge" alt="1709.5 tok/s IDE Edit" />
+  <img src="https://img.shields.io/badge/CONC_4_Swarm-790.0_tok%2Fs-7C3AED?style=for-the-badge" alt="790 tok/s CONC 4" />
+  <img src="https://img.shields.io/badge/CONC_8_Swarm-1,212.2_tok%2Fs-0891B2?style=for-the-badge" alt="1212 tok/s CONC 8" />
+  <img src="https://img.shields.io/badge/CONC_16_Peak-1,976_tok%2Fs-10B981?style=for-the-badge" alt="1976 tok/s CONC 16" />
+  <img src="https://img.shields.io/badge/Custom_GEMV-1,514_GB%2Fs_(SM120a)-0F172A?style=for-the-badge" alt="1514 GB/s" />
 </p>
 
-**A single 5-year-old RTX 3090 (24 GB)** running **Qwen4-35B-A3B (`UD-IQ4_XS`)** with **256K all-VRAM context** or **1,048,576 (1M) hybrid context** (GPU QSA indexer + pinned host-RAM KV), **RAM-resident 20.5B Engram embeddings**, and **exact `temp=1.0, top-p=0.95, top-k=20` sampling** — hitting **99% of GDDR6X memory bandwidth** via custom Ampere SM86 CUDA kernels on top of [`llama.cpp`](README.llama.cpp.md).
+**Custom Blackwell SM120a CUDA & Triton optimizations for serving Qwen4-35B-A3B on a single NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB GDDR7, Google Colab G4)** across **CONC 1, 4, 8, and 16** coding workloads — covering **both**:
 
-[Quick Start (5 min)](#-quick-start-rtx-3090) · [1M Context Mode](#-1m-context-on-a-single-rtx-3090-hybrid-gpu-indexer--pinned-host-kv) · [Live Telemetry](#-live-production-proof-119m-coding-tokens) · [Benchmarks](#-rtx-3090-benchmarks) · [How It Works](#-under-the-hood-ampere-sm86-engineering) · [Verification](#-verification--100-lossless-parity)
+1. **Track B — Custom SM120 SGLang Extensions** (`RadixArk/Qwen4-35B-A3B-NVFP4` + `RadixArk/Qwen4-35B-A3B-Dflash2` on SGLang PR #55182): best overall for **CONC 1 thinking/novel code** and **CONC 4 / 8 / 16 multi-agent swarms** (**+9.7% to +32.1%** over the official SGLang RTX PRO 6000 cookbook, **15× faster cold boot** `555s → 37s`).
+2. **Track A — Custom SM120a `llama.cpp` Fork** (built on [`josusanmartin/qwen4-rtx3090`](README.rtx3090.md), `UD-IQ4_XS` + `DFlash2 Q8_0` + hybrid LZ77 N-gram): native CUDA `IQ4_NL` `GET_ROWS` keeping the 11.5 GiB Engram table 100% in VRAM + 188-SM `mmq-stream` scaling — hitting **`1,709.5 tok/s` (`temp=1.0` exact) / `1,817.8 tok/s` (`temp=0`)** end-to-end on verbatim IDE file edits.
 
-</div>
-
----
-
-<div align="center">
-
-<table>
-  <tr>
-    <td align="center" width="20%">
-      <h2>216.6 tok/s</h2>
-      <sub><b>Coding Session Avg</b><br/>12K → 170K ctx · exact temp=1.0</sub>
-    </td>
-    <td align="center" width="20%">
-      <h2>233.6 tok/s</h2>
-      <sub><b>At 170K Context</b><br/>+71% vs baseline (136.3 t/s)</sub>
-    </td>
-    <td align="center" width="20%">
-      <h2>887.2 tok/s</h2>
-      <sub><b>Live Burst Peak</b><br/>630.6 t/s full C++ file edits</sub>
-    </td>
-    <td align="center" width="20%">
-      <h2>11.5 ms</h2>
-      <sub><b>7-Token Spec Step</b><br/>9.79 ms GPU · -41% vs base</sub>
-    </td>
-    <td align="center" width="20%">
-      <h2>926 GB/s</h2>
-      <sub><b>GDDR6X Wall Hit</b><br/>99% of 3090 HW bandwidth</sub>
-    </td>
-  </tr>
-</table>
+[Full Engineering Report (`g4/RESULTS.md`)](g4/RESULTS.md) · [Frozen Coding Harness (`bench/bench_coding.py`)](bench/bench_coding.py) · [Custom SM120 CUDA Kernels (`g4/sm120_fp8_gemv.cu`)](g4/sm120_fp8_gemv.cu) · [Fused Triton FP8 `hc_mix` (`g4/hc_mix_fp8_triton.py`)](g4/hc_mix_fp8_triton.py)
 
 </div>
 
 ---
 
-## Live Production Proof: 1.19M Coding Tokens
+## Headline Benchmarks
 
-Not cherry-picked synthetic prompts — here is a real live capture from **489 continuous OpenCode coding turns (1,189,381 tokens generated)** on a single RTX 3090 24 GB at exact `temp=1.0, top-p=0.95, top-k=20`:
+### 1. Frozen Coding Benchmark Harness (`bench/bench_coding.py`)
+Fixed, unmodified 16-exercise programming suite (`novel_algo`, `file_edit`, `repo_debug` w/ ~17K-token shared repo context, `multi_tool`), default Qwen4 thinking mode ON, exact lossless sampling (`temperature=1.0, top_p=0.95, top_k=20`):
 
-<div align="center">
-  <img src="assets/dashboard-live.png" alt="Live RTX 3090 Telemetry Dashboard — 1.19M tokens across 489 real coding turns at 203.5 tok/s sustained and 887.2 tok/s peak" width="100%" />
-  <br />
-  <sub><i>Live telemetry on a single RTX 3090 24 GB: <b>1,189,381 tokens</b> generated across <b>489 turns</b> · <b>203.5 tok/s</b> full-day sustained avg (<b>250.1 t/s</b> on context bursts, <b>185.5 t/s</b> on code/tool turns) · <b>887.2 tok/s</b> peak · <b>97.7%</b> CUDA graph reuse.</i></sub>
-</div>
+| Engine / Configuration | CONC 1 Wall / Dec (Peak) | CONC 4 Wall Agg (Per-Agent) | CONC 8 Wall Agg (Per-Agent) | CONC 16 Wall Agg (Per-Agent / Srv Peak) |
+|---|---:|---:|---:|---:|
+| `llama.cpp` G4 baseline (`UD-IQ4_XS` + DFlash2, CPU Engram) | `240.1` / `267.2` (`315.6`) | `493.3` (`139.2`) | `539.3` (`78.1`) | `359.8` (`29.6`) |
+| `llama.cpp` G4 SM120 optimized (VRAM Engram + 188-SM + conc-spec) | `245.9` / `273.0` (`321.1`) | `552.6` (`154.5`) | `696.3` (`98.4`) | `504.9` (`44.5`; `945.9` w/o 4× 17K prefill) |
+| SGLang PR #55182 `NVFP4` None (no spec) | `158.5` / `165.3` (`166.8`) | `538.3` (`138.0`) | `867.0` (`120.7`) | `1,205.2` (`100.2` / `1,545`) |
+| SGLang `NVFP4` None + Our Custom SM120 FP8 GEMV/Dense | `177.1` / `187.8` (`191.4`) | `526.8` (`143.2`) | `884.6` (`123.9`) | `1,175.6` (`99.5` / `1,560`) |
+| SGLang `NVFP4` NEXTN (MTP 3/1/4) | `201.7` / `215.1` (`239.9`) | `484.6` (`140.2`) | `893.2` (`128.3`) | `1,132.0` (`100.1` / `1,741`) |
+| SGLang `NVFP4` + DFlash2 (Stock Cookbook, 555s boot) | `209.2` / `264.4` (`326.5`) | `613.8` (`178.9`) | `1,104.7` (`154.3`) | `1,241.1` (`110.8` / `1,741`) |
+| **Our Custom SM120 SGLang Champion** (37s boot, **15× faster**) | **`276.3` / `311.4` (`378.4`–`430.2`)** | **`790.0` (`217.6`, `257.7` pk)** | **`1,212.2` (`172.5`, `199.8` pk)** | **`1,498.2` (`125.6`, `1,976` srv pk)** |
+| **Speedup vs Stock SGLang Cookbook** | **+32.1% wall / +17.8% dec** | **+28.7%** | **+9.7%** | **+20.7%** |
+| **Speedup vs Baseline `llama.cpp` on G4** | **+15.1% wall / +16.5% dec** | **+60.1%** | **+124.8% (2.25×)** | **+316.4% (4.16×)** |
 
----
+### 2. Non-Thinking IDE Code-Gen & Verbatim File-Edit Throughput (`bench/bench_ide_nonthink.py`, CONC 1, End-to-End incl. TTFT)
 
-## RTX 3090 Benchmarks
-
-<div align="center">
-  <img src="assets/benchmark-chart.png" alt="RTX 3090 Optimization Journey & 11.66ms Step Anatomy" width="100%" />
-</div>
-
-### Real Multi-Turn Coding Replay (`12K → 23K → 80K → 170K` Context)
-
-Same GPU (**single RTX 3090 24 GB**), same weights (**`UD-IQ4_XS` + `DFlash2 Q8_0`**), same lossless sampling (**`temp=1.0, top-p=0.95, top-k=20`**), `+90 MHz core / +1400 MHz mem` offset:
-
-| Stage | What Changed | Coding Avg (`temp=1.0`) | 23K Step Time | 170K ctx Speed / Step | Kernels / Step | `cudaStreamSync` / Step |
-|---|---|---:|---:|---:|---:|---:|
-| **Baseline** | Dense `fattn`, `tree=6, n=4` | `151.0 tok/s` | — | `136.3 t/s` (`19.67 ms`) | `~3,150` | `~45+` |
-| **Rounds 1–2** | Sparse QSA + 64-blk compact + `Q8_0 RP=64` | `187.9 tok/s` | `14.67 ms` | `203.5 t/s` (`15.20 ms`) | `3,059` | `43` |
-| **Rounds 3–5** | Repacked SM86 PTX stream + prequant + 11-bit Top-K + GDN/shexp fusions | `211.2 tok/s` | `12.70 ms` | `197.3 t/s` (`14.09 ms`) | `2,255` | `43` |
-| **Round 6** | `Q8_0` unroll fix + `k_mmvf_f32_row4w` + Direct QSA L2 Sparse Mask | `209.1 tok/s` | `12.12 ms` | `204.4 t/s` (`13.31 ms`) | `2,120` | `43` |
-| **Round 7 (Final)** | **1-shot pinned H2D scatter + 2-kernel 248K Top-K + `BF16` 4w** | **`211.5 tok/s`** *(12.4K tok)* | **`11.81 ms`** *(`11.51 ms` w/ `tree=6`)* | **`233.6 t/s`** *(**+71%**)* | **`2,004`** *(-36%)* | **`9.9`** *(-77%)* |
-
-### Full Workload Spectrum (Single RTX 3090 24 GB)
-
-| Workload | Throughput | Details |
-|---|---:|---|
-| **Live OpenCode session** *(50 turns, 88.8K tok)* | **`216.6 tok/s`** | `13.24 ms/step`, `2.87 tok/step`, `362.7 t/s` peak 3s burst |
-| **Full-day OpenCode session** *(489 turns, 1.19M tok)* | **`203.5 tok/s`** | `2.88 tok/step`, **`887.2 tok/s`** peak 3s burst, `591.7 t/s` peak turn |
-| **170K Deep Context coding** *(4,096 tok, `temp=1.0`)* | **`233.6 tok/s`** | Direct QSA L2 Sparse Mask eliminates `600 MB/step` of dense mask traffic |
-| **Deterministic coding replay** *(`temp=0.0`, `tree=7, n=5`)* | **`216.0 tok/s`** | **`244.2 tok/s`** @ 80K ctx · `215.1 tok/s` @ 170K ctx |
-| **Full C++ file edit** *(1,024 tok)* | **`630.6 tok/s`** | `mean_len = 12.04` (hybrid DFlash2 + LZ77) |
-| **Verbatim code / doc burst** *(1,024 tok)* | **`816.3 tok/s`** | `mean_len = 14.83` |
-| **Prompt Prefill** *(12K / 80K / 170K ctx, VRAM KV)* | **`3,537 – 4,110 tok/s`** | Fast TTFT even on giant codebases |
-| **1M Context Mode** *(`--preset 1m`, `Q4_0` host KV)* | **`233.1 / 177.5 tok/s`** | Short / 126K ctx decode · **`1,249–1,348 tok/s`** prefill · **`22.5 GiB` VRAM** |
+| Engine / Preset | Novel Algo (`temp=1.0`) | Verbatim File Edit (`temp=1.0`, exact) | Novel Algo (`temp=0.0`) | Verbatim File Edit (`temp=0.0`) |
+|---|---:|---:|---:|---:|
+| **Our SM120 SGLang (`DFLASH_BLOCK_SIZE=8`)** | **`488.9 tok/s`** | `682.4 tok/s` | **`652.3 tok/s`** | `723.5 tok/s` |
+| **Our SM120 SGLang (`DFLASH_BLOCK_SIZE=16`)** | `217.3 tok/s` | `746.5 tok/s` | `614.5 tok/s` | `834.6 tok/s` |
+| **Our SM120 `llama.cpp` (`NGRAM_M=23`, `mmq-stream` fast path)** | `301.2 tok/s` | **`1,074.0 tok/s`** | `299.7 tok/s` | **`1,144.9 tok/s`** |
+| **Our SM120 `llama.cpp` (`NGRAM_M=48`, `DRAFT_UB=64`)** | `320.2 tok/s` | **`1,155.1 tok/s`** | `287.2 tok/s` | **`1,221.3 tok/s`** |
+| **Our SM120 `llama.cpp` (`NGRAM_M=64`, `DRAFT_UB=128`)** | `295.6 tok/s` | **`1,530.1 tok/s`** | `290.2 tok/s` | **`1,641.3 tok/s`** |
+| **Our SM120 `llama.cpp` (`NGRAM_M=96`, `DRAFT_UB=128`)** | `309.5 tok/s` | **`1,709.5 tok/s`** | `289.2 tok/s` | **`1,817.8 tok/s`** |
 
 ---
 
-## 1M Context on a Single RTX 3090 (Hybrid GPU-Indexer + Pinned Host KV)
+## What We Built & Optimized
 
-Qwen4-35B-A3B's **Query-Sparse Attention (QSA)** selects a fixed **`top_k = 2,048`** KV cells per layer regardless of context length — only **`11.25 MiB` total** across all 10 QSA layers in `Q4_0` (`21.25 MiB` in lossless `Q8_0`).
+### Track B — Custom SM120 SGLang Stack (`g4/`)
+- **Eliminated `2.08 ms/step` CPU-GPU Draft Prep Bubble**: Profiling revealed FlashInfer's draft attention triggered two CPU `create_flashinfer_kv_indices_triton` syncs per step (`Draft metadata glue graph off`). Switching to `--speculative-draft-attention-backend triton --linear-attn-verify-backend flashinfer` drove GPU utilization across 19 consecutive steps to `>99%` with zero `>500 us` idle gaps.
+- **Standalone Marlin NVFP4 Draft `lm_head` + FP8 Draft Layers** ([`g4/sglang_g4_opt.py`](g4/sglang_g4_opt.py), [`g4/sglang_g4_hooks.patch`](g4/sglang_g4_hooks.patch)): `RadixArk/Qwen4-35B-A3B-NVFP4` left `lm_head` (`1.02 GB`) and the 5-layer DFlash2 draft model (`0.79 GB`) in BF16, running BF16 `lm_head` twice per step (`678 us + 674 us = 1.35 ms`). Our standalone Marlin NVFP4 draft `lm_head` runs in **`209 us` (3.22× faster, 100% mathematically lossless)** alongside FP8 draft layers (`8.4 us` `torch._scaled_mm`).
+- **Custom SM120a CUDA W8A16/W4A16 GEMV & Multi-CTA FP8 Quantizer** ([`g4/sm120_fp8_gemv.cu`](g4/sm120_fp8_gemv.cu)): Uses CUDA 13 `<cuda_fp4.h>` hardware `cvt.rn.f16x2.e2m1x2`, zero-SMEM L1 caching, and `bf16x2` `__hfma2` — saturating **`1,514 GB/s`** (`M=1` FP8 `lm_head` `335.8 us`, `M=1` NVFP4 `lm_head` `190.7 us`, `M=1` `6144×2048` `9.6 us` vs `20.5 us` BF16; lifting raw no-spec CONC 1 from `165.3 → 187.8 tok/s`). Target FP8 `lm_head` runs at **`351.8 us`** (1.93× faster, **1.00** top-1 logit match).
+- **Fused Persistent Triton FP8 Hyper-Connections (`hc_mix`) Extended to `M <= 128`** ([`g4/hc_mix_fp8_triton.py`](g4/hc_mix_fp8_triton.py)): SGLang's stock persistent `hc_mix` capped at `_FUSED_MIX_MAX_ROWS = 16`, falling back to 5 eager BF16 ops (`37.4 us × 81 = 3.03 ms/step`) for CONC 4/8/16. Our FP8 persistent kernel (`num_ctas=128`, `0.26%` rel error) cuts `hc_mix` **3.0× at CONC 4** (`37.1 → 12.3 us`), **2.25× at CONC 8** (`37.6 → 16.7 us`), and **1.81× at CONC 16** (`37.2 → 20.5 us`).
+- **DFlash2 Block-Size & L2 Prefetch Tuning**: `DFLASH_BLOCK_SIZE=5/6` + `SGLANG_OPT_DFLASH_DRAFT_L2_PREFETCH=1` cuts unique routed MoE experts per verify step by ~35% while retaining `AL ≈ 2.6–2.8`.
 
-With `LLAMA_KV_HOST_PINNED=1` (enabled automatically by `--preset 512k`, `--preset 1m`, and `--preset 1m-q8`), we exploit this directly:
-- **RTX 3090 VRAM** holds all 40 weight layers, `DFlash2 Q8_0`, and the **QSA Indexer cache** (`1.41 GiB` @ 1M `q4_0`).
-- **CUDA Mapped Pinned Host RAM (`CUDA0_MappedHost`)** holds the **main attention KV cache** (`5.63 GiB` @ 1M `q4_0`, or `10.63 GiB` @ 1M lossless `q8_0`) with **zero graph splits** and full CUDA Graph + DFlash2 tree-compaction support.
-- Before each `fattn-gqaq` launch, a coalesced `int4` GPU gather kernel (`k_qsa_gather_kv_host_to_vram`) streams **only the QSA-selected 2,048 cells** over PCIe 3.0 ×16 (`~1 ms/step`, constant all the way to 1M) into reusable VRAM scratch.
-
-### Single RTX 3090 Context Mode Comparison (Qwen4-35B-A3B `UD-IQ4_XS` + `DFlash2 Q8_0` + Tree-7)
-
-| Preset (`./rtx3090/serve_qwen4.sh`) | Context | RTX 3090 VRAM | Host KV RAM | Short Decode (`pp=38`) | 65K Prefill / Decode | 126K Prefill / Decode |
-|---|---:|---:|---:|---:|---:|---:|
-| **`--preset 256k`** *(default, all-VRAM)* | 262,144 | 23.4 GiB | 0 MiB | **233.5 tok/s** | **4,026 / 212.7 tok/s** | — |
-| **`--preset 1m`** *(Hybrid `Q4_0` KV)* | **1,048,576** | **22.5 GiB** | 5.6 GiB | **233.1 tok/s** | **1,348 / 167.7 tok/s** | **1,249 / 177.5 tok/s** |
-| **`--preset 1m-q8`** *(Hybrid `Q8_0` KV + `Q4_0` Idx)* | **1,048,576** | **22.5 GiB** | 10.6 GiB | **209.1 tok/s** | **993 / 131.5 tok/s** | — |
-
-> **Zero overhead when off:** The default `--preset 256k` (`LLAMA_KV_HOST_PINNED=0`) keeps 100% of KV in VRAM for maximum prefill (`4,000+ tok/s`) and coding throughput (`216+ tok/s`). Switch to `--preset 512k`, `--preset 1m`, or `--preset 1m-q8` whenever you need massive context windows — with **more VRAM headroom** (`22.5 GiB` vs `23.4 GiB`) than 256K all-VRAM!
+### Track A — Custom SM120a `llama.cpp` Fork (`ggml/src/ggml-cuda/`)
+- **Native CUDA `IQ4_NL` `GET_ROWS` for `ne[0] % 32 == 0`** ([`dequantize.cuh`](ggml/src/ggml-cuda/dequantize.cuh), [`getrows.cu`](ggml/src/ggml-cuda/getrows.cu), [`ggml-cuda.cu`](ggml/src/ggml-cuda/ggml-cuda.cu)): Keeps the 11.5 GiB `per_layer_token_embd` Engram table 100% in VRAM (`test-backend-ops -o GET_ROWS` PASS, 3/3 greedy parity exact match).
+- **SM120 188-SM Kernel Scaling** ([`mmq-stream.cu`](ggml/src/ggml-cuda/mmq-stream.cu), [`fattn-gqaq.cu`](ggml/src/ggml-cuda/fattn-gqaq.cu)): Expanded split-K tiles, dynamic top-k chunks (`564/376`), and `short_verify` for `nsm >= 128` (`4,430/4,430` `test-backend-ops` PASS).
+- **Multi-Concurrency Speculation & LZ77 N-gram Tuning** ([`g4/serve_g4.sh`](g4/serve_g4.sh)): Eliminated 263 CUDA graph reallocs at CONC 8/16 and tuned LZ77 `NGRAM_M=96` + DFlash2 tree for **`1,709.5–1,817.8 tok/s`** CONC 1 verbatim IDE file edits.
 
 ---
 
-## Quick Start (RTX 3090)
+## Quick Start (Colab G4 / RTX PRO 6000 96 GB)
 
-### Requirements
-- **GPU:** Single **NVIDIA GeForce RTX 3090 (24 GB VRAM, SM86)**
-- **System RAM:** **32 GB minimum** (64 GB recommended — shard 2 keeps the 11 GiB 20.5B Engram `per_layer_token_embd` table in CPU RAM via `-ot per_layer_token_embd=CPU`)
-- **Software:** Linux, CUDA Toolkit 12.x (`nvcc`), CMake 3.18+, Python 3.8+ (stdlib only)
-- **GGUF Files** (place in `./models/qwen4-35b-a3b/` or set `MODEL_DIR`):
-  - `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf` (~20 GiB — GPU weights)
-  - `Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf` (~11 GiB — CPU RAM Engram table)
-  - `dflash2-Qwen4-35B-A3B-Q8_0.gguf` (~412 MiB — DFlash2 draft model)
-
-### Step 1 — Clone & Build for SM86
-
+### Track B: Optimized SM120 SGLang Server
 ```bash
-git clone https://github.com/josusanmartin/qwen4-rtx3090.git
-cd qwen4-rtx3090
+# One-shot bootstrap (installs Python 3.12 + SGLang PR #55182 + applies g4/sglang_g4_hooks.patch + downloads NVFP4 & DFlash2)
+bash g4/bootstrap_swarm_g4.sh
 
-cmake -B build \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DGGML_CUDA=ON \
-  -DCMAKE_CUDA_ARCHITECTURES=86 \
-  -DGGML_CUDA_GRAPHS=ON \
-  -DGGML_CUDA_FA=ON \
-  -DGGML_CUDA_FA_ALL_QUANTS=OFF \
-  -DGGML_CUDA_FA_QUANTS="q4_0-q4_0;q8_0-q8_0;f16-f16;bf16-bf16"
-
-cmake --build build --target llama-server test-backend-ops -j"$(nproc)"
+# Launch balanced champion (CONC 1/4/8/16):
+PROFILE=balanced bash g4/serve_sglang_g4.sh
+# Or specialized presets: PROFILE=conc1 | conc4 | conc8 | conc16 | ide_edit
 ```
 
-### Step 2 — Losslessly Fuse Shard 1 (~15 seconds, 100% bit-identical)
-
-[`rtx3090/merge_qwen4.py`](rtx3090/merge_qwen4.py) fuses `40×` MoE `gate+up`, `40×` shared-expert `gate+up`, and `10×` QSA `q+k+v` tensors byte-for-byte so each runs in a single GEMM with one activation quantization:
-
+### Track A: Optimized SM120a `llama.cpp` Server
 ```bash
-MODEL_DIR=./models/qwen4-35b-a3b
+cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 \
+  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+cmake --build build --target llama-server -j$(nproc)
 
-python3 rtx3090/merge_qwen4.py \
-  "$MODEL_DIR/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf" \
-  "$MODEL_DIR/Qwen4-35B-A3B-UD-IQ4_XS-merged-00001-of-00002.gguf"
-
-ln -sf \
-  "$(realpath "$MODEL_DIR/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf")" \
-  "$MODEL_DIR/Qwen4-35B-A3B-UD-IQ4_XS-merged-00002-of-00002.gguf"
+CONC=1 bash g4/serve_g4.sh    # 100% VRAM Engram + LZ77 NGRAM_M=96 + DFlash2 tree
+CONC=4 bash g4/serve_g4.sh    # NDRAFT=2
+CONC=8 bash g4/serve_g4.sh    # NO_SPEC=1
 ```
 
-### Step 3 — Launch `llama-server` (Pick Your Context Preset)
-
-[`rtx3090/serve_qwen4.sh`](rtx3090/serve_qwen4.sh) starts an OpenAI-compatible server (`/v1/chat/completions`, `/v1/responses`) on `http://127.0.0.1:8081` with one-flag context presets:
-
-```bash
-# Default: 256K all-VRAM Q4_0 KV (~23.3 GiB VRAM, 4,000+ t/s prefill, 216+ t/s coding)
-MODEL_DIR=./models/qwen4-35b-a3b ./rtx3090/serve_qwen4.sh
-
-# 1M context (1,048,576) — Hybrid GPU-Indexer + Pinned Host Q4_0 KV (~22.5 GiB VRAM, +5.6 GiB RAM)
-MODEL_DIR=./models/qwen4-35b-a3b ./rtx3090/serve_qwen4.sh --preset 1m
-
-# 1M context with lossless Q8_0 main KV (~22.5 GiB VRAM, +10.6 GiB RAM, Q4_0 GPU indexer)
-MODEL_DIR=./models/qwen4-35b-a3b ./rtx3090/serve_qwen4.sh --preset 1m-q8
-
-# 512K hybrid context (great for 32 GB RAM hosts — ~22.0 GiB VRAM, +2.8 GiB RAM)
-MODEL_DIR=./models/qwen4-35b-a3b ./rtx3090/serve_qwen4.sh --preset 512k
-
-# 192K all-VRAM lossless Q8_0 KV (~23.1 GiB VRAM)
-MODEL_DIR=./models/qwen4-35b-a3b ./rtx3090/serve_qwen4.sh --preset 192k-q8
-```
-
-> Multi-GPU machine where your RTX 3090 isn't GPU 0? Pass `GPU_ID=1`. Run `./rtx3090/serve_qwen4.sh --help` to see all presets and env overrides (`CTX`, `KV`, `IDX_KV`, `KV_HOST_PINNED`, `UB`).
-
-### Step 4 — Connect OpenCode (or Any OpenAI Client)
-
-Drop [`rtx3090/opencode.example.json`](rtx3090/opencode.example.json) into `~/.config/opencode/opencode.json`.
-
-> **Tip for coding agents:** Set your client's `"context"` limit **~16K–48K below** `llama-server`'s `-c` (`245760` for `256k`, `500000` for `512k`, or `1000000` for `1m` / `1m-q8`) so auto-compaction always triggers with comfortable headroom for thinking + summary generation.
-
----
-
-## Under the Hood: Ampere SM86 Engineering
-
-Why did a 35B MoE + 20.5B Engram + 5-layer DFlash2 draft model jump **+40% overall** and **+71% at 170K context** on the exact same RTX 3090? Because we systematically hunted down every bottleneck in Nsight Systems until the GPU hit its physical GDDR6X bandwidth wall (**926 GB/s** on `lm_head`, **~860 GB/s** on MoE experts):
-
-1. **In-Place Repacked SM86 PTX Streaming GEMMs** ([`mmq-stream.cu`](ggml/src/ggml-cuda/mmq-stream.cu)) — Repacks `IQ4_XS`, `Q4_K`, `Q5_K`, `Q6_K`, and `Q8_0` weights on GPU at load time into 16-row coalesced `int4` tiles for `mma.sync.aligned.m16n8k32`, with multi-CTA Split-K for narrow projections and zero register spills (`Q8_0`: `2.32 → 1.61 ms/step`, `Q6_K lm_head`: **926 GB/s**).
-2. **Direct QSA L2 Sparse Mask Fusion** ([`fattn-gqaq.cuh`](ggml/src/ggml-cuda/fattn-gqaq.cuh), [`fattn-gqaq.cu`](ggml/src/ggml-cuda/fattn-gqaq.cu), [`ggml-cuda.cu`](ggml/src/ggml-cuda/ggml-cuda.cu)) — Replaces `600 MB/step` of dense F16 `-inf` mask writes/reads at 170K ctx with a `170 KB` L2 bitset compacted directly in-place into `sel->data` (`-0.78 ms/step` at 170K, **100% bit-identical**).
-3. **1-Shot Pinned Staging Host→GPU Scatter** ([`ggml-backend.cpp`](ggml/src/ggml-backend.cpp), [`ggml-cuda.cu`](ggml/src/ggml-cuda/ggml-cuda.cu)) — Batches all user inputs + CPU Engram split outputs into one 256 KiB pinned H2D `cudaMemcpyAsync` + one vectorized `k_scatter_staged_tensors` kernel, cutting `cudaStreamSynchronize` from **`43 → 9.9`/step** and upload latency from **`512 µs → 35 µs` (14.7× faster)**.
-4. **11-Bit Early-Exit & 2-Kernel Exact 248K Top-K** ([`top-k.cu`](ggml/src/ggml-cuda/top-k.cu)) — Fused single-CTA 11-bit radix select for QSA pool selection (**7.4× faster**) + 2-kernel block-select/merge for the 248K-vocab sampler (`70 → 14` launches/step, exact lowest-index tie-breaking).
-5. **Sparse `Q8_0 RP=64` Flash Attention & Tile-Shared Indexer** ([`fattn-gqaq.cuh`](ggml/src/ggml-cuda/fattn-gqaq.cuh), [`lightning-indexer.cu`](ggml/src/ggml-cuda/lightning-indexer.cu)) — Fits `Q8_0` KV `RP=64` inside SM86's 99 KiB smem limit (`MT_SLOT=8`), unlocking `tree=7/8` speculative verification on `Q8_0` KV alongside O(1) contiguous kpool indexing.
-6. **Inline Prequantization & Hyper-Connection / LM-Head Fusions** ([`dsv4-hc.cu`](ggml/src/ggml-cuda/dsv4-hc.cu), [`mmq-stream.cu`](ggml/src/ggml-cuda/mmq-stream.cu), [`norm.cu`](ggml/src/ggml-cuda/norm.cu), [`unary.cu`](ggml/src/ggml-cuda/unary.cu), [`ssm-conv.cu`](ggml/src/ggml-cuda/ssm-conv.cu), [`gated_delta_net.cu`](ggml/src/ggml-cuda/gated_delta_net.cu), [`tree-verify.cu`](ggml/src/ggml-cuda/tree-verify.cu), [`dflash2.cpp`](src/models/dflash2.cpp)) — Fuses `Q8_1` prequant into `dsv4_hc_pre`, `rms_norm_mul`, `silu`, and `swiglu` (`375 → 42` quant calls/step); fuses `{SIGMOID, SCALE, DSV4_HC_POST} -> RMS_NORM -> MUL (+ Q8_1)` (`HC_POST_NORM`), `MUL_MAT(Q6_K) -> DSV4_HC_PRE_GATED (+ Q8_1)` (`HC_UP_MIX`), and DFlash2 `Q6_K` LM-head + warp-register Top-16 + unary gather (`LMHEAD_TOPK`, eliminating full 16 MB logit writeback); plus GDN sigmoid gates, `shexp_gate_mul_add`, and lazy tree-state commit/rollback.
-7. **4-Warp Vectorized `F32` & `BF16` Narrow GEMMs** ([`mmvf.cu`](ggml/src/ggml-cuda/mmvf.cu)) — `k_mmvf_f32_row4w` and `k_mmvf_bf16_row4w` saturate all 82 SMs on MoE routers (`256` rows), shared-expert gates (`1` row), and QSA `BF16` indexer projections (`128` & `512` rows).
-8. **Hybrid DFlash2 Tree + LZ77 Speculative Decoding** ([`common/speculative.cpp`](common/speculative.cpp)) — `DFlash2 Q8_0` (`tree=7, n=5`) drafts novel reasoning while O(1) LZ77 (`n=10, m=15, cooldown=2`) bursts up to **887 tok/s** on edits and verbatim code — 100% lossless exact rejection sampling.
-9. **Hybrid GPU-Indexer + Pinned Host-RAM QSA KV (1M Context)** ([`ggml-cuda.cu`](ggml/src/ggml-cuda/ggml-cuda.cu), [`fattn-gqaq.cu`](ggml/src/ggml-cuda/fattn-gqaq.cu), [`fattn.cu`](ggml/src/ggml-cuda/fattn.cu), [`llama-kv-cache.cpp`](src/llama-kv-cache.cpp), [`llama-memory-hybrid-idx.cpp`](src/llama-memory-hybrid-idx.cpp)) — Adds a UVA-mapped pinned host buffer type (`CUDA0_MappedHost`) with zero graph splits, keeps the QSA indexer in RTX 3090 VRAM (`LLAMA_IDX_TYPE_K`), and streams only the QSA-selected `top_k = 2,048` cells per layer over PCIe via coalesced `int4` gather (`k_qsa_gather_kv_host_to_vram`) with 8-token prefill slicing and zero `f16_extra` VRAM blowup.
-
----
-
-## Verification & 100% Lossless Parity
-
-Every custom CUDA kernel is verified against `llama.cpp`'s CPU FP32 reference and end-to-end 170K parity tests:
-
-| Suite | Result | Coverage |
-|---|---:|---|
-| `test-backend-ops -o MUL_MAT -p "type_a=(f32\|q8_0)"` | **412 / 412 OK** | `k_stream_q8_0`, `k_mmvf_f32_row4w`, Split-K & tail rows |
-| `test-backend-ops -o MUL_MAT -p "type_a=bf16"` | **239 / 239 OK** | `k_mmvf_bf16_row4w` (`k_proj`, `q_proj`) |
-| `test-backend-ops -o MUL_MAT_ID -p "type_a=q8_0"` | **83 / 83 OK** | MoE indexed streaming |
-| `test-backend-ops -o TOP_K` | **534 / 534 OK** | `ncols=248320`, `inf=1`, `ties=1` deterministic tiebreak |
-| `test-backend-ops -o FLASH_ATTN_EXT` (`hsk=256`) | **16 / 16 OK** | `Q8_0` & `Q4_0` KV, `n_kv_max=2048` |
-| `test-backend-ops -o DSV4_HC_PRE / DSV4_HC_POST` | **29 / 29 OK** | Fused prequant & `{SIGMOID, SCALE, HC_POST}` |
-| **170K Context Direct-Mask Parity (`temp=0.0`)** | **100% Bit-Identical** | Exact same tokens, tool calls, and draft acceptance (`72/319`) |
-| **Pinned Host KV vs VRAM KV Parity (`temp=0.0`, `ub=8`)** | **100% Bit-Identical** | Dense (`<4K`) & sparse (`>4K`, `direct_qsa_mask`, `tree=7`) |
-| **`compute-sanitizer` (`memcheck` + `racecheck`)** | **0 Errors / 0 Hazards** | `HC_POST_NORM`, `HC_UP_MIX`, `LMHEAD_TOPK` fused kernels |
-
-<details>
-<summary><b>Tuning Presets, Optional OC & A/B Debug Toggles</b></summary>
-
-### RTX 3090 Context & Tree Presets
-
-| Preset | Command | VRAM | Host KV RAM | Notes |
-|---|---|---:|---:|---|
-| **256K `Q4_0` KV** *(default)* | `./rtx3090/serve_qwen4.sh` | `~23.3 GiB` | `0` | Max prefill (`4,000+ t/s`) & coding speed (`216+ t/s`) |
-| **192K `Q8_0` KV** | `./rtx3090/serve_qwen4.sh --preset 192k-q8` | `~23.1 GiB` | `0` | Lossless all-VRAM KV precision |
-| **512K Hybrid `Q4_0` KV** | `./rtx3090/serve_qwen4.sh --preset 512k` | `~22.0 GiB` | `2.8 GiB` | GPU indexer + pinned host KV (`-ub 512`, fits 32 GB RAM) |
-| **1M Hybrid `Q4_0` KV** | `./rtx3090/serve_qwen4.sh --preset 1m` | `~22.5 GiB` | `5.6 GiB` | Full `1,048,576` ctx (`233 t/s` short, `168–178 t/s` @ 65–126K) |
-| **1M Hybrid `Q8_0` KV** | `./rtx3090/serve_qwen4.sh --preset 1m-q8` | `~22.5 GiB` | `10.6 GiB` | Lossless `Q8_0` 1M host KV + `Q4_0` GPU indexer (`131 t/s` @ 65K) |
-| **Lowest Latency Tree** | `SPEC_TREE=6 NDRAFT=4 ./rtx3090/serve_qwen4.sh` | `~23.3 GiB` | `0` | `11.51 ms/step` @ 23K ctx |
-
-### Optional RTX 3090 Clock Offset
-Because decode is 99% GDDR6X memory-bandwidth-bound, our benchmarks used a stable **`+90 MHz core / +1400 MHz memory`** offset (+6–7% decode throughput). Stock clocks work out of the box at `~198–205 tok/s`.
-
-### Runtime A/B Debug Toggles
-- `LLAMA_KV_HOST_PINNED=1` — place main QSA KV in `CUDA0_MappedHost` pinned host RAM (keep indexer in VRAM)
-- `LLAMA_IDX_TYPE_K=q4_0|q8_0|f16` — override QSA indexer KV cache quant independently of main KV (`-ctk`)
-- `GGML_CUDA_NO_QSA_DIRECT_MASK=1` — disable Direct QSA L2 Sparse Mask Fusion
-- `GGML_CUDA_NO_STAGED_SET=1` — disable 1-shot pinned staging H2D scatter
-- `GGML_CUDA_NO_FUSED_TOPK=1` — disable 11-bit & 2-kernel Top-K kernels
-- `GGML_CUDA_NO_HC_POST_NORM_FUSION=1` — disable fused `HC_POST -> RMS_NORM -> MUL`
-- `GGML_CUDA_NO_HC_UP_MIX_FUSION=1` — disable fused `MUL_MAT(w_up) -> DSV4_HC_PRE_GATED`
-- `GGML_CUDA_NO_LMHEAD_TOPK_FUSION=1` — disable fused DFlash2 `Q6_K` LM-head + Top-16 + gather
-- `GGML_CUDA_HC_DOWN_SILU_FUSION=1` — opt-in fused `MUL_MAT(w_down) -> SCALE -> SILU`
-- `GGML_CUDA_NO_GQAQ=1` / `GGML_CUDA_NO_GQAQ_SPARSE=1` — disable `fattn-gqaq` / sparse path
-
-</details>
-
----
-
-## Credits & License
-
-Built on [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) (base commit `ad9d9e8`; upstream docs preserved in [`README.llama.cpp.md`](README.llama.cpp.md)). Licensed under the [MIT License](LICENSE).
+All 61 raw benchmark JSON receipts are included in [`results/`](results/). Full per-round breakdown in [`g4/RESULTS.md`](g4/RESULTS.md).

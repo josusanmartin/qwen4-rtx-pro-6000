@@ -1,0 +1,34 @@
+[
+  {
+    "name": "ide_novel_algo_t1",
+    "temp": 1.0,
+    "tokens": 900,
+    "elapsed_s": 2.9408,
+    "tok_s": 306.04,
+    "preview": "```python class Color:     RED = True     BLACK = False   class Node:   "
+  },
+  {
+    "name": "ide_file_edit_t1",
+    "temp": 1.0,
+    "tokens": 1200,
+    "elapsed_s": 1.303,
+    "tok_s": 920.97,
+    "preview": "```python #!/usr/bin/env python3 \"\"\" Fixed, unmodified Programming Exerc"
+  },
+  {
+    "name": "ide_novel_algo_t0",
+    "temp": 0.0,
+    "tokens": 900,
+    "elapsed_s": 3.1438,
+    "tok_s": 286.28,
+    "preview": "```python class Node:     RED = True     BLACK = False      def __init__"
+  },
+  {
+    "name": "ide_file_edit_t0",
+    "temp": 0.0,
+    "tokens": 1200,
+    "elapsed_s": 1.226,
+    "tok_s": 978.77,
+    "preview": "```python #!/usr/bin/env python3 \"\"\" Fixed, unmodified Programming Exerc"
+  }
+]

@@ -1,0 +1,101 @@
+{
+  "label": "r3_llama_c4_nd3",
+  "url": "http://127.0.0.1:8081",
+  "model": "qwen4-35b-a3b",
+  "greedy": false,
+  "no_thinking": false,
+  "timestamp": "2026-12-07T12:29:53Z",
+  "levels": [
+    {
+      "conc": 4,
+      "requests_total": 4,
+      "requests_ok": 4,
+      "wall_s": 8.602,
+      "total_prompt_tokens": 416,
+      "total_gen_tokens": 3600,
+      "wall_agg_tok_s": 418.51,
+      "decode_agg_tok_s": 520.9,
+      "mean_per_agent_decode_tok_s": 135.15,
+      "max_per_agent_decode_tok_s": 172.01,
+      "mean_per_agent_e2e_tok_s": 129.98,
+      "p50_ttft_ms": 262.1,
+      "p95_ttft_ms": 262.2,
+      "by_category": {
+        "novel_algo": {
+          "count": 4,
+          "mean_decode_tok_s": 135.15,
+          "max_decode_tok_s": 172.01,
+          "mean_e2e_tok_s": 129.98,
+          "mean_ttft_ms": 262.1,
+          "total_gen_tokens": 3600
+        }
+      },
+      "requests": [
+        {
+          "exercise_id": "novel_lockfree_deque",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 261.88355000022057,
+          "total_ms": 8601.859368000078,
+          "decode_ms": 8339.975817999857,
+          "decode_tok_s": 107.79407753913651,
+          "e2e_tok_s": 104.6285415160477,
+          "server_gen_tok_s": 107.7954323274305,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete C++20 implementation of a Chase-Lev dynamic work-stealing deque, with proper memory ordering and a correctness proof. Let me write production-quality code.\n\nKey design points:\n- Chase-Lev deque: circular buffer, to"
+        },
+        {
+          "exercise_id": "novel_bplustree_rust",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 98,
+          "completion_tokens": 900,
+          "ttft_ms": 261.99924100001226,
+          "total_ms": 5488.530860000083,
+          "decode_ms": 5226.53161900007,
+          "decode_tok_s": 172.00699537181694,
+          "e2e_tok_s": 163.97830730243658,
+          "server_gen_tok_s": 172.02116836241782,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete, self-contained in-memory B+ tree in Python with insert, point lookup, range_scan(low, high), and delete with node redistribution/merging, plus unit tests verifying sorted invariants across 2,000 random operations."
+        },
+        {
+          "exercise_id": "novel_dp_simd_matcher",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 262.168180000117,
+          "total_ms": 6293.148400000064,
+          "decode_ms": 6030.980219999947,
+          "decode_tok_s": 149.0636624903419,
+          "e2e_tok_s": 143.01267708862403,
+          "server_gen_tok_s": 149.07239330172467,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants Myers' O(ND) diff with linear-space middle snake (Hirschberg divide-and-conquer) plus unified diff formatting. Let me write careful, production-quality code.\n\nKey components:\n1. `find_middle_snake` \u2014 the standard linear space"
+        },
+        {
+          "exercise_id": "novel_cuda_radix_topk",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 116,
+          "completion_tokens": 900,
+          "ttft_ms": 262.39099999975224,
+          "total_ms": 8309.546575999775,
+          "decode_ms": 8047.155576000023,
+          "decode_tok_s": 111.71649305267482,
+          "e2e_tok_s": 108.30915884140347,
+          "server_gen_tok_s": 111.72016621077631,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a single-block CUDA kernel that selects the exact top-K=2048 largest fp32 values and their indices from N=131072 elements, using multi-pass 11-bit radix histogram in shared memory and warp-ballot compaction, avoiding global a"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "name": "ide_novel_algo_t1",
+    "temp": 1.0,
+    "tokens": 900,
+    "elapsed_s": 3.0447,
+    "tok_s": 295.59,
+    "preview": "```python from __future__ import annotations from typing import Optional"
+  },
+  {
+    "name": "ide_file_edit_t1",
+    "temp": 1.0,
+    "tokens": 1200,
+    "elapsed_s": 0.7843,
+    "tok_s": 1530.09,
+    "preview": "```python #!/usr/bin/env python3 \"\"\" Fixed, unmodified Programming Exerc"
+  },
+  {
+    "name": "ide_novel_algo_t0",
+    "temp": 0.0,
+    "tokens": 900,
+    "elapsed_s": 3.1012,
+    "tok_s": 290.21,
+    "preview": "```python class Node:     RED = True     BLACK = False      def __init__"
+  },
+  {
+    "name": "ide_file_edit_t0",
+    "temp": 0.0,
+    "tokens": 1200,
+    "elapsed_s": 0.7311,
+    "tok_s": 1641.3,
+    "preview": "```python #!/usr/bin/env python3 \"\"\" Fixed, unmodified Programming Exerc"
+  }
+]

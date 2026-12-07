@@ -1,0 +1,101 @@
+{
+  "label": "base_c4",
+  "url": "http://127.0.0.1:8081",
+  "model": "qwen4-35b-a3b",
+  "greedy": false,
+  "no_thinking": false,
+  "timestamp": "2026-12-07T12:05:00Z",
+  "levels": [
+    {
+      "conc": 4,
+      "requests_total": 4,
+      "requests_ok": 4,
+      "wall_s": 7.298,
+      "total_prompt_tokens": 416,
+      "total_gen_tokens": 3600,
+      "wall_agg_tok_s": 493.31,
+      "decode_agg_tok_s": 553.49,
+      "mean_per_agent_decode_tok_s": 139.23,
+      "max_per_agent_decode_tok_s": 158.53,
+      "mean_per_agent_e2e_tok_s": 133.86,
+      "p50_ttft_ms": 264.4,
+      "p95_ttft_ms": 264.5,
+      "by_category": {
+        "novel_algo": {
+          "count": 4,
+          "mean_decode_tok_s": 139.23,
+          "max_decode_tok_s": 158.53,
+          "mean_e2e_tok_s": 133.86,
+          "mean_ttft_ms": 264.4,
+          "total_gen_tokens": 3600
+        }
+      },
+      "requests": [
+        {
+          "exercise_id": "novel_lockfree_deque",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 264.3088270000362,
+          "total_ms": 7188.203348000002,
+          "decode_ms": 6923.894520999966,
+          "decode_tok_s": 129.84022175285307,
+          "e2e_tok_s": 125.20513909089816,
+          "server_gen_tok_s": 129.844901060063,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The work needs to provide a complete, production-quality C++20 implementation of a Chase-Lev work-stealing deque, along with a correctness proof for the steal-vs-pop race on the last element.\n\nLet me write the implementation carefully.\n\nCha"
+        },
+        {
+          "exercise_id": "novel_bplustree_rust",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 98,
+          "completion_tokens": 900,
+          "ttft_ms": 264.2803669999694,
+          "total_ms": 5934.9672800000235,
+          "decode_ms": 5670.686913000054,
+          "decode_tok_s": 158.53458563177625,
+          "e2e_tok_s": 151.64363298730711,
+          "server_gen_tok_s": 158.543753578918,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete, self-contained in-memory B+ tree in Python with insert, point lookup, range_scan, delete with redistribution/merging, plus unit tests verifying sorted invariants across 2,000 random operations.\n\nLet me write produ"
+        },
+        {
+          "exercise_id": "novel_dp_simd_matcher",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 264.4795570000724,
+          "total_ms": 6654.029426000079,
+          "decode_ms": 6389.549869000007,
+          "decode_tok_s": 140.6984871284364,
+          "e2e_tok_s": 135.25639013307082,
+          "server_gen_tok_s": 140.70379128635037,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants Myers' O(ND) diff with linear-space reconstruction (divide and conquer, middle snake), plus unified diff formatter. Let me write production-quality code.\n\nKey components:\n1. `myers_diff` forward/reverse edit graph search with"
+        },
+        {
+          "exercise_id": "novel_cuda_radix_topk",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 116,
+          "completion_tokens": 900,
+          "ttft_ms": 264.67195700001866,
+          "total_ms": 7297.246174999941,
+          "decode_ms": 7032.574217999922,
+          "decode_tok_s": 127.83370244412114,
+          "e2e_tok_s": 123.33419736932574,
+          "server_gen_tok_s": 127.83661485231102,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a CUDA kernel that finds the exact top-K (K=2048) largest fp32 values and indices from N=131072 elements. Single block, multi-pass 11-bit radix histogram in shared memory, compaction via warp ballot, no"
+        }
+      ]
+    }
+  ]
+}

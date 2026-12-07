@@ -1138,7 +1138,7 @@ static __global__ void __launch_bounds__(NWARPS*32, MINBLK) k_stream_q8_0(
 }
 
 static int * get_splitk_counters(const int device) {
-    static constexpr int MAX_SPLITK_TILES = 64;
+    static constexpr int MAX_SPLITK_TILES = 128;
     static std::mutex mtx;
     static int * ptrs[GGML_CUDA_MAX_DEVICES] = { nullptr };
     if (ptrs[device] != nullptr) {
@@ -1174,10 +1174,12 @@ static void launch_stream_for_type_ncg(
     if constexpr (type == GGML_TYPE_Q8_0) {
         constexpr int MINBLK = (NCG <= 2) ? 4 : 2;
         constexpr int MINBLK_2W = (NCG <= 2) ? 8 : 4;
-        const bool can_splitk_cta = (ntiles <= 32) && (nsb >= 8) && (src1->ne[2] == 1) && (src1->ne[3] == 1) &&
+        const int nsm = ggml_cuda_info().devices[ctx.device].nsm;
+        const int max_splitk_tiles = (nsm >= 128) ? 96 : 32;
+        const bool can_splitk_cta = (ntiles <= max_splitk_tiles) && (nsb >= 8) && (src1->ne[2] == 1) && (src1->ne[3] == 1) &&
                                     ctx.curr_stream_no == 0;
         if (can_splitk_cta) {
-            const int bk = 4;
+            const int bk = (nsm >= 128 && ntiles <= 32 && nsb >= 16) ? 8 : 4;
             const bool use_ks4 = (nsb >= bk * 4);
             ggml_cuda_pool_alloc<float> partials(ctx.pool(), (size_t) ntiles * bk * NCG * 4 * 32);
             int * counters = get_splitk_counters(ctx.device);
@@ -1193,7 +1195,8 @@ static void launch_stream_for_type_ncg(
             }
             return;
         }
-        const bool use_ks4 = (ntiles < 1024) && (nsb >= 4);
+        const int max_ks4_tiles = (nsm >= 128) ? 2048 : 1024;
+        const bool use_ks4 = (ntiles < max_ks4_tiles) && (nsb >= 4);
         const dim3 grid(use_ks4 ? ntiles : (ntiles + 3) / 4, (int) src1->ne[2], (int) src1->ne[3]);
         if (use_ks4) {
             k_stream_q8_0<4, 4, MINBLK, NCG><<<grid, dim3(128, 1, 1), 0, stream>>>(
@@ -1205,7 +1208,9 @@ static void launch_stream_for_type_ncg(
         return;
     }
 
-    const bool use_ks4 = (ntiles < 1024) && (nsb >= 4);
+    const int nsm = ggml_cuda_info().devices[ctx.device].nsm;
+    const int max_ks4_tiles = (nsm >= 128) ? 2048 : 1024;
+    const bool use_ks4 = (ntiles < max_ks4_tiles) && (nsb >= 4);
     const dim3 grid(use_ks4 ? ntiles : (ntiles + 3) / 4, (int) src1->ne[2], (int) src1->ne[3]);
     const dim3 block(128, 1, 1);
 
@@ -1287,7 +1292,9 @@ static void launch_stream_id_for_type(
     const uint8_t * w_ptr = (const uint8_t *) src0->data;
     float * dst_ptr = (float *) dst->data;
 
-    const bool use_ks4 = (nsb >= 8) && (npairs_max <= 12);
+    const int nsm = ggml_cuda_info().devices[ggml_cuda_get_device()].nsm;
+    const int max_ks4_pairs = (nsm >= 128) ? 28 : 12;
+    const bool use_ks4 = (nsb >= 8) && (npairs_max <= max_ks4_pairs);
     const dim3 grid(use_ks4 ? ntiles : (ntiles + 3) / 4, npairs_max, 1);
     const dim3 block(128, 1, 1);
 
@@ -1649,9 +1656,11 @@ static void launch_stream_q8_0_hc_down_silu_ncg(
 
     constexpr int MINBLK    = (NCG <= 2) ? 4 : 2;
     constexpr int MINBLK_2W = (NCG <= 2) ? 8 : 4;
-    const bool can_splitk_cta = (ntiles <= 32) && (nsb >= 8) && ctx.curr_stream_no == 0;
+    const int nsm = ggml_cuda_info().devices[ctx.device].nsm;
+    const int max_splitk_tiles = (nsm >= 128) ? 96 : 32;
+    const bool can_splitk_cta = (ntiles <= max_splitk_tiles) && (nsb >= 8) && ctx.curr_stream_no == 0;
     if (can_splitk_cta) {
-        const int bk = 4;
+        const int bk = (nsm >= 128 && ntiles <= 32 && nsb >= 16) ? 8 : 4;
         const bool use_ks4 = (nsb >= bk * 4);
         ggml_cuda_pool_alloc<float> partials(ctx.pool(), (size_t) ntiles * bk * NCG * 4 * 32);
         int * counters = get_splitk_counters(ctx.device);
@@ -2034,7 +2043,11 @@ bool ggml_cuda_op_mul_mat_q_stream_topk_get_rows(
     const int nrows_x = (int) w_out->ne[1];
     const int nsb     = (int) (w_out->ne[0] / QK_K);
     const int ncg     = (int) ((ncols + MMQ_FEW_NCOLS - 1) / MMQ_FEW_NCOLS);
-    const int nchunks = std::min(ncg == 1 ? STREAM_TOPK_CHUNKS_3W : STREAM_TOPK_CHUNKS_2W, nrows_x / 16);
+    const int nsm     = ggml_cuda_info().devices[ctx.device].nsm;
+    const int target_chunks = (nsm >= 128)
+        ? (ncg == 1 ? std::min(564, 3 * nsm) : std::min(376, 2 * nsm))
+        : (ncg == 1 ? STREAM_TOPK_CHUNKS_3W : STREAM_TOPK_CHUNKS_2W);
+    const int nchunks = std::min(target_chunks, nrows_x / 16);
 
     const int4 * pre = lookup_mmq_few_prequant_d4(ctx, cur);
     ggml_cuda_pool_alloc<int4> src1_q(ctx.pool());
@@ -2051,21 +2064,34 @@ bool ggml_cuda_op_mul_mat_q_stream_topk_get_rows(
     ggml_cuda_pool_alloc<uint32_t> ci(ctx.pool(), ncand_total);
 
     const uint8_t * w_ptr = (const uint8_t *) w_out->data;
+    const int ncand = nchunks * 16;
+    auto launch_merge = [&]() {
+        if (ncand <= 256 * 11) {
+            k_stream_topk16_merge<11><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
+                cv.get(), ci.get(), ncand, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+        } else if (ncand <= 256 * 16) {
+            k_stream_topk16_merge<16><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
+                cv.get(), ci.get(), ncand, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+        } else if (ncand <= 256 * 24) {
+            k_stream_topk16_merge<24><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
+                cv.get(), ci.get(), ncand, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+        } else {
+            k_stream_topk16_merge<36><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
+                cv.get(), ci.get(), ncand, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+        }
+    };
     switch (ncg) {
         case 1:
             k_stream_q6_K_topk16<1><<<dim3(nchunks, 1, 1), dim3(256, 1, 1), 0, stream>>>(w_ptr, pre, nrows_x, (int) ncols, nsb, nchunks, cv.get(), ci.get());
-            k_stream_topk16_merge<16><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
-                cv.get(), ci.get(), nchunks * 16, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+            launch_merge();
             break;
         case 2:
             k_stream_q6_K_topk16<2><<<dim3(nchunks, 1, 1), dim3(256, 1, 1), 0, stream>>>(w_ptr, pre, nrows_x, (int) ncols, nsb, nchunks, cv.get(), ci.get());
-            k_stream_topk16_merge<11><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
-                cv.get(), ci.get(), nchunks * 16, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+            launch_merge();
             break;
         case 3:
             k_stream_q6_K_topk16<3><<<dim3(nchunks, 1, 1), dim3(256, 1, 1), 0, stream>>>(w_ptr, pre, nrows_x, (int) ncols, nsb, nchunks, cv.get(), ci.get());
-            k_stream_topk16_merge<11><<<dim3((int) ncols, 1, 1), dim3(256, 1, 1), 0, stream>>>(
-                cv.get(), ci.get(), nchunks * 16, (int) top_k, (int32_t *) topk_dst->data, (float *) get_rows_dst->data);
+            launch_merge();
             break;
         default: return false;
     }

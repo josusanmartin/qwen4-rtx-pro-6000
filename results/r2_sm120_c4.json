@@ -1,0 +1,101 @@
+{
+  "label": "r2_sm120_c4",
+  "url": "http://127.0.0.1:8081",
+  "model": "qwen4-35b-a3b",
+  "greedy": false,
+  "no_thinking": false,
+  "timestamp": "2026-12-07T12:26:53Z",
+  "levels": [
+    {
+      "conc": 4,
+      "requests_total": 4,
+      "requests_ok": 4,
+      "wall_s": 7.818,
+      "total_prompt_tokens": 416,
+      "total_gen_tokens": 3600,
+      "wall_agg_tok_s": 460.48,
+      "decode_agg_tok_s": 525.44,
+      "mean_per_agent_decode_tok_s": 132.36,
+      "max_per_agent_decode_tok_s": 152.83,
+      "mean_per_agent_e2e_tok_s": 127.64,
+      "p50_ttft_ms": 256.6,
+      "p95_ttft_ms": 256.6,
+      "by_category": {
+        "novel_algo": {
+          "count": 4,
+          "mean_decode_tok_s": 132.36,
+          "max_decode_tok_s": 152.83,
+          "mean_e2e_tok_s": 127.64,
+          "mean_ttft_ms": 256.5,
+          "total_gen_tokens": 3600
+        }
+      },
+      "requests": [
+        {
+          "exercise_id": "novel_lockfree_deque",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 256.39734300011696,
+          "total_ms": 7817.873105999979,
+          "decode_ms": 7561.475762999862,
+          "decode_tok_s": 118.89213536847204,
+          "e2e_tok_s": 115.12082478152242,
+          "server_gen_tok_s": 118.89579530772914,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "Below is a complete C++20 implementation of a Chase-Lev work-stealing deque, equipped with a dynamic circular buffer, correct memory ordering, and a brief correctness proof of the steal/pop race.\n\n```cpp\n// chasetlev_deque.h\n// Lock-free Ch"
+        },
+        {
+          "exercise_id": "novel_bplustree_rust",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 98,
+          "completion_tokens": 900,
+          "ttft_ms": 256.47303400000965,
+          "total_ms": 7072.330074000092,
+          "decode_ms": 6815.857040000083,
+          "decode_tok_s": 131.89830636471052,
+          "e2e_tok_s": 127.2565039503257,
+          "server_gen_tok_s": 131.90395807244155,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a complete, self-contained in-memory B+ tree in Python with insert, point lookup, range_scan(low, high), delete with node redistribution/merging, plus unit tests verifying sorted invariants across 2,000 random operations.\n\nLe"
+        },
+        {
+          "exercise_id": "novel_dp_simd_matcher",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 101,
+          "completion_tokens": 900,
+          "ttft_ms": 256.6740629999913,
+          "total_ms": 6139.090127999907,
+          "decode_ms": 5882.416064999916,
+          "decode_tok_s": 152.82835999122972,
+          "e2e_tok_s": 146.60152909226252,
+          "server_gen_tok_s": 152.84239246118074,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants Myers' O(ND) diff algorithm with linear-space Hirschberg divide-and-conquer (middle snake), plus a unified diff formatter.\n\nKey components:\n1. Myers greedy LCS/SES algorithm (the forward/backward \"middle snake\" finding, O(ND)"
+        },
+        {
+          "exercise_id": "novel_cuda_radix_topk",
+          "category": "novel_algo",
+          "status": 200,
+          "prompt_tokens": 116,
+          "completion_tokens": 900,
+          "ttft_ms": 256.64916300002005,
+          "total_ms": 7402.510794999898,
+          "decode_ms": 7145.861631999878,
+          "decode_tok_s": 125.80708195834477,
+          "e2e_tok_s": 121.58036981289027,
+          "server_gen_tok_s": 125.81084318734985,
+          "finish_reason": "length",
+          "error": null,
+          "output_head": "The user wants a single-block CUDA kernel that selects the top K=2048 largest fp32 values and indices from N=131072 elements using multi-pass 11-bit radix histogram in shared memory, and warp-ballot compaction. Let's design carefully."
+        }
+      ]
+    }
+  ]
+}
